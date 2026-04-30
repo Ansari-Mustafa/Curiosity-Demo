@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analytics · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<main id="app">
+  <div class="page" style="max-width:1400px;">
+    <div class="flex items-start justify-between mb-6">
+      <div>
+        <h1 class="page-title">Analytics</h1>
+        <p class="page-subtitle">Deep dive into school-wide patterns. Filter, slice, and ask the AI to interpret anything that catches your eye.</p>
+      </div>
+      <div class="flex gap-2">
+        <select class="select" style="width:160px;">
+          <option>Last 30 days</option>
+          <option>This term</option>
+          <option>This year</option>
+        </select>
+        <button class="btn btn-secondary btn-sm">${Nav.icon('download')}<span>Export PDF</span></button>
+      </div>
+    </div>
+
+    <div class="grid grid-4 gap-4 mb-6" id="kpis"></div>
+
+    <div class="grid gap-4 mb-4" style="grid-template-columns: 2fr 1fr;">
+      <div class="card p-6">
+        <div class="text-sm font-semibold text-text-2 mb-4">SCHOOL AVG OVER TIME</div>
+        <div style="height:240px;"><canvas id="ch1"></canvas></div>
+      </div>
+      <div class="card p-6">
+        <div class="text-sm font-semibold text-text-2 mb-4">PERFORMANCE DISTRIBUTION</div>
+        <div style="height:240px;"><canvas id="ch2"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid gap-4 mb-4" style="grid-template-columns: 1fr 1fr 1fr;">
+      <div class="card p-6">
+        <div class="text-sm font-semibold text-text-2 mb-4">SUBJECT PARTICIPATION</div>
+        <div style="height:220px;"><canvas id="ch3"></canvas></div>
+      </div>
+      <div class="card p-6">
+        <div class="text-sm font-semibold text-text-2 mb-4">TEACHER WORKLOAD</div>
+        <div style="height:220px;"><canvas id="ch4"></canvas></div>
+      </div>
+      <div class="card p-6">
+        <div class="text-sm font-semibold text-text-2 mb-4">TEACHER EXP vs CLASS AVG</div>
+        <div style="height:220px;"><canvas id="ch5"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid gap-4 mb-4" style="grid-template-columns: 2fr 1fr;">
+      <div class="card p-6">
+        <div class="text-sm font-semibold text-text-2 mb-4">TOPIC MASTERY HEATMAP — ALL CLASSES</div>
+        <div id="ch6"></div>
+      </div>
+      <div class="card p-6">
+        <div class="text-sm font-semibold text-text-2 mb-4">TOP / BOTTOM CLASSES BY SCORE</div>
+        <div style="height:280px;"><canvas id="ch7"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card p-6">
+      <div class="text-sm font-semibold text-text-2 mb-4">QUIZ COMPLETION FUNNEL — LAST 30 DAYS</div>
+      <div style="height:240px;"><canvas id="ch8"></canvas></div>
+    </div>
+  </div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({ role: 'admin', active: 'analytics', breadcrumb: [{ label: 'Dashboard', href: 'dashboard.html' }, { label: 'Analytics' }] });
+
+  const subjects = Store.subjects();
+  const classes = Store.classes();
+  const teachers = Store.teachers();
+  const students = Store.students();
+  const allAtts = Store.attempts();
+
+  const schoolAvg = Store.schoolAverage();
+  const passRate = allAtts.length ? Math.round(allAtts.filter((a) => a.percent >= 50).length / allAtts.length * 100) : 0;
+  const distinctionRate = allAtts.length ? Math.round(allAtts.filter((a) => a.percent >= 80).length / allAtts.length * 100) : 0;
+  const totalActive = students.filter((s) => Store.attemptsForStudent(s.id).length > 0).length;
+
+  document.getElementById('kpis').innerHTML = `
+    ${UI.statCard({ label: 'School avg', value: schoolAvg + '%', delta: '+3% MoM' })}
+    ${UI.statCard({ label: 'Pass rate (≥50%)', value: passRate + '%', delta: '+5% MoM' })}
+    ${UI.statCard({ label: 'Distinction rate (≥80%)', value: distinctionRate + '%', delta: '+2% MoM' })}
+    ${UI.statCard({ label: 'Active students', value: totalActive + '/' + students.length, delta: 'logged in this term' })}
+  `;
+
+  // 1. Trend
+  const days = 30;
+  const labels = Array.from({ length: days }, (_, i) => {
+    const d = new Date(Date.now() - (days - 1 - i) * 86400000);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  });
+  const trend = labels.map((_, i) => Math.round(64 + 8 * Math.sin(i / 4) + i * 0.3));
+  Charts.line(document.getElementById('ch1'), {
+    labels, datasets: [{ label: 'School avg', data: trend }],
+    options: { scales: { y: { suggestedMax: 100, suggestedMin: 50 } } },
+  });
+
+  // 2. Distribution histogram
+  const buckets = [0, 0, 0, 0, 0, 0]; // 0-49,50-59,60-69,70-79,80-89,90-100
+  allAtts.forEach((a) => {
+    if (a.percent < 50) buckets[0]++;
+    else if (a.percent < 60) buckets[1]++;
+    else if (a.percent < 70) buckets[2]++;
+    else if (a.percent < 80) buckets[3]++;
+    else if (a.percent < 90) buckets[4]++;
+    else buckets[5]++;
+  });
+  Charts.bar(document.getElementById('ch2'), {
+    labels: ['<50', '50-59', '60-69', '70-79', '80-89', '90+'],
+    datasets: [{ data: buckets, backgroundColor: ['#f43f5e', '#f59e0b', '#fbbf24', '#a3e635', '#10b981', '#059669'] }],
+  });
+
+  // 3. Subject participation
+  Charts.doughnut(document.getElementById('ch3'), {
+    labels: subjects.map((s) => s.name.replace('IGCSE ', '')),
+    data: subjects.map((s) => allAtts.filter((a) => { const q = Store.quiz(a.quizId); return q && q.subjectId === s.id; }).length),
+    colors: subjects.map((s) => Charts.PALETTE[s.color]),
+  });
+
+  // 4. Teacher workload
+  Charts.bar(document.getElementById('ch4'), {
+    labels: teachers.map((t) => t.name.split(' ').slice(-1)[0]),
+    datasets: [{ label: 'Quizzes', data: teachers.map((t) => Store.quizzesByTeacher(t.id).length) }],
+    horizontal: true,
+  });
+
+  // 5. Scatter: experience vs class avg
+  const scatterData = teachers.map((t) => ({ x: t.yearsExperience, y: Store.teacherClassAverage(t.id), name: t.name }));
+  Charts.scatter(document.getElementById('ch5'), {
+    datasets: [{ label: 'Teachers', data: scatterData, backgroundColor: '#4f46e5' }],
+    options: {
+      scales: {
+        x: { title: { display: true, text: 'Years experience' } },
+        y: { title: { display: true, text: 'Class avg %' }, suggestedMax: 100 },
+      },
+      plugins: { tooltip: { callbacks: { label: (ctx) => `${scatterData[ctx.dataIndex].name}: ${ctx.parsed.y}% (${ctx.parsed.x} yrs)` } } },
+    },
+  });
+
+  // 6. Heatmap
+  const heatData = classes.map((cls) => {
+    return subjects.map((subj) => {
+      const studentIds = Store.studentsInClass(cls.id).map((s) => s.id);
+      const atts = allAtts.filter((a) => { const q = Store.quiz(a.quizId); return q && q.subjectId === subj.id && studentIds.includes(a.studentId); });
+      return atts.length ? Math.round(atts.reduce((s, a) => s + a.percent, 0) / atts.length) : null;
+    });
+  });
+  document.getElementById('ch6').innerHTML = Charts.heatmapHtml({
+    rowLabels: classes.map((c) => c.name),
+    colLabels: subjects.map((s) => s.name.replace('IGCSE ', '')),
+    data: heatData,
+  });
+
+  // 7. Top/bottom classes
+  const classAvgs = classes.map((c) => {
+    const a = Store.attemptsForClass(c.id);
+    return { name: c.name, avg: a.length ? Math.round(a.reduce((s, x) => s + x.percent, 0) / a.length) : 0 };
+  }).sort((a, b) => b.avg - a.avg);
+  Charts.bar(document.getElementById('ch7'), {
+    labels: classAvgs.map((c) => c.name),
+    datasets: [{ data: classAvgs.map((c) => c.avg), backgroundColor: classAvgs.map((c, i) => i === 0 ? '#10b981' : i === classAvgs.length - 1 ? '#f43f5e' : '#4f46e5') }],
+    horizontal: true,
+    options: { scales: { x: { suggestedMax: 100 } } },
+  });
+
+  // 8. Funnel
+  const totalAssigned = Store.quizzes().reduce((s, q) => s + Store.studentsInClass(q.classId).length, 0);
+  const started = Math.round(totalAssigned * 0.85);
+  const completed = allAtts.length;
+  const passed = allAtts.filter((a) => a.percent >= 50).length;
+  Charts.bar(document.getElementById('ch8'), {
+    labels: ['Assigned', 'Started', 'Completed', 'Passed'],
+    datasets: [{ data: [totalAssigned, started, completed, passed], backgroundColor: ['#4f46e5', '#6366f1', '#8b5cf6', '#10b981'] }],
+  });
+</script>
+</body>
+</html>

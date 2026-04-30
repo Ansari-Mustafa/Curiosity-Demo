@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Home · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<main id="app">
+  <div class="page">
+    <div id="hero"></div>
+
+    <div class="grid grid-4 gap-4 mb-6" id="stats"></div>
+
+    <div class="grid gap-6" style="grid-template-columns: 2fr 1fr;">
+      <!-- Today / pending -->
+      <div>
+        <div class="card p-6 mb-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <div class="text-lg font-semibold">To do this week</div>
+              <div class="text-sm text-text-2 mt-1">Quizzes and homework due in the next 7 days</div>
+            </div>
+            <a href="quizzes.html" class="text-sm text-accent" style="text-decoration:none; font-weight:500;">All quizzes →</a>
+          </div>
+          <div id="pendingList"></div>
+        </div>
+
+        <div class="card p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div class="text-lg font-semibold">Recent results</div>
+            <a href="quizzes.html" class="text-sm text-accent" style="text-decoration:none; font-weight:500;">View all →</a>
+          </div>
+          <div id="recentList"></div>
+        </div>
+      </div>
+
+      <!-- Right rail: weak topics + AI tutor card + streak -->
+      <div>
+        <div class="card p-5 mb-4" style="background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%); color:#fff; border:none;">
+          <div class="flex items-center gap-2 mb-2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+            <div class="text-xs font-semibold" style="opacity:0.9; letter-spacing:0.05em;">STREAK</div>
+          </div>
+          <div class="flex items-baseline gap-2 mb-1">
+            <div style="font-size:32px; font-weight:600;" id="streakDays">7</div>
+            <div style="opacity:0.85;">day streak</div>
+          </div>
+          <div class="text-xs" style="opacity:0.85;">Keep going! Your longest streak is 14 days.</div>
+        </div>
+
+        <div class="card p-5 mb-4">
+          <div class="text-sm font-semibold mb-3">Topics to focus on</div>
+          <div id="weakList"></div>
+          <a href="progress.html" class="btn btn-secondary btn-sm w-full mt-3" style="justify-content:center;">View full progress</a>
+        </div>
+
+        <a href="ai-tutor.html" class="card card-hover p-5" style="display:block; text-decoration:none; color:inherit;">
+          <div class="flex items-center gap-3 mb-2">
+            <div style="width:36px; height:36px; border-radius:8px; background:#171717; color:#fff; display:flex; align-items:center; justify-content:center;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/></svg>
+            </div>
+            <div>
+              <div class="font-semibold text-sm">AI Tutor</div>
+              <div class="text-xs text-text-2">Stuck on something? Ask away.</div>
+            </div>
+          </div>
+        </a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({
+    role: 'student',
+    active: 'dashboard',
+    breadcrumb: [{ label: 'Home' }],
+  });
+
+  const me = Store.student(Store.get().currentUser.student);
+  const cls = Store.class(me.classId);
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  document.getElementById('hero').innerHTML = `
+    <h1 class="page-title">${greeting}, ${me.name.split(' ')[0]} 👋</h1>
+    <p class="page-subtitle">${cls.name} · You have ${Store.quizzesForStudent(me.id).filter((q) => !Store.attemptsForStudent(me.id).find((a) => a.quizId === q.id)).length} quizzes pending.</p>
+  `;
+
+  const myAtts = Store.attemptsForStudent(me.id);
+  const avg = myAtts.length ? Math.round(myAtts.reduce((s, a) => s + a.percent, 0) / myAtts.length) : 0;
+  const myQuizzes = Store.quizzesForStudent(me.id);
+  const pending = myQuizzes.filter((q) => !myAtts.find((a) => a.quizId === q.id));
+  const completed = myQuizzes.length - pending.length;
+
+  document.getElementById('stats').innerHTML = `
+    ${UI.statCard({ label: 'Quizzes pending', value: pending.length, delta: pending.length ? 'next due ' + UI.relativeDueDate(pending.sort((a,b)=>new Date(a.dueDate)-new Date(b.dueDate))[0]?.dueDate) : 'all done!' })}
+    ${UI.statCard({ label: 'Quizzes completed', value: completed, delta: 'this term' })}
+    ${UI.statCard({ label: 'Average score', value: avg + '%', delta: avg >= 70 ? 'great work' : 'room to grow' })}
+    ${UI.statCard({ label: 'Strongest subject', value: 'Physics', delta: '76% avg' })}
+  `;
+
+  // Pending list
+  const pendingItems = [
+    ...pending.map((q) => ({ type: 'quiz', q, due: q.dueDate })),
+    ...Store.homeworksForStudent(me.id).map((h) => ({ type: 'hw', q: h, due: h.dueDate })),
+  ].sort((a, b) => new Date(a.due) - new Date(b.due)).slice(0, 6);
+
+  document.getElementById('pendingList').innerHTML = pendingItems.length ? pendingItems.map((item) => {
+    const subj = Store.subject(item.q.subjectId);
+    const overdue = new Date(item.due) < new Date();
+    const link = item.type === 'quiz' ? `quiz-attempt.html?id=${item.q.id}` : `homework.html`;
+    return `
+      <a class="flex items-center justify-between" href="${link}" style="padding:14px 0; border-bottom:1px solid var(--divider); text-decoration:none; color:inherit;">
+        <div class="flex items-center gap-3" style="flex:1; min-width:0;">
+          <div class="avatar ${subj.color}" style="width:38px; height:38px; border-radius:8px; font-size:11px;">${subj.code}</div>
+          <div style="min-width:0;">
+            <div class="text-sm font-medium" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${item.q.title}</div>
+            <div class="text-xs text-text-2">${subj.name} · ${item.q.questionIds.length} questions · ${item.type === 'quiz' ? 'Quiz' : 'Homework'}</div>
+          </div>
+        </div>
+        <div class="text-right" style="margin-left:16px;">
+          <div class="text-xs ${overdue ? 'text-rose' : 'text-text-2'}" style="font-weight:500;">${UI.relativeDueDate(item.due)}</div>
+          <button class="btn btn-primary btn-sm mt-1">${item.type === 'quiz' ? 'Start' : 'Open'} →</button>
+        </div>
+      </a>
+    `;
+  }).join('') : UI.emptyState({ icon: 'check', title: 'All caught up!', body: 'Nothing pending. Take a moment to revise your weak topics.' });
+
+  // Recent
+  const recent = myAtts.slice(0, 5);
+  document.getElementById('recentList').innerHTML = recent.length ? recent.map((a) => {
+    const qz = Store.quiz(a.quizId);
+    if (!qz) return '';
+    const subj = Store.subject(qz.subjectId);
+    const color = a.percent >= 70 ? '#047857' : a.percent >= 50 ? '#b45309' : '#b91c1c';
+    return `
+      <a href="quiz-result.html?id=${a.id}" class="flex items-center justify-between" style="padding:12px 0; border-bottom:1px solid var(--divider); text-decoration:none; color:inherit;">
+        <div class="flex items-center gap-3" style="flex:1; min-width:0;">
+          <div class="avatar ${subj.color}" style="width:32px; height:32px; border-radius:8px; font-size:11px;">${subj.code}</div>
+          <div style="min-width:0;">
+            <div class="text-sm font-medium" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${qz.title}</div>
+            <div class="text-xs text-text-2">${UI.formatDate(a.completedAt)} · ${a.score}/${a.total}</div>
+          </div>
+        </div>
+        <div style="font-weight:600; color:${color}; margin-left:16px;">${a.percent}%</div>
+      </a>
+    `;
+  }).join('') : UI.emptyState({ icon: 'edit', title: 'No results yet', body: 'Take your first quiz to see results here.' });
+
+  // Weak topics
+  const mastery = Store.studentMastery(me.id).sort((a, b) => a.percent - b.percent).slice(0, 4);
+  document.getElementById('weakList').innerHTML = mastery.length ? mastery.map((m) => {
+    const t = Store.topic(m.subjectId, m.topicId);
+    const color = m.percent < 50 ? '#b91c1c' : m.percent < 70 ? '#b45309' : '#047857';
+    return `
+      <div style="padding:8px 0;">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-sm">${t?.name || 'Topic'}</div>
+          <div class="text-xs font-semibold" style="color:${color};">${m.percent}%</div>
+        </div>
+        ${UI.progressBar(m.percent)}
+      </div>
+    `;
+  }).join('') : '<div class="text-xs text-text-3">Take a quiz to see your weak topics.</div>';
+</script>
+</body>
+</html>

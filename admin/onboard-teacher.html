@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Onboard Teacher · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body>
+<main id="app">
+  <div class="page" style="max-width:780px;">
+    <h1 class="page-title">Onboard a Teacher</h1>
+    <p class="page-subtitle">Add a teacher to the school and assign their subjects and classes. They'll receive an email with login instructions.</p>
+
+    <div class="card p-6">
+      <div class="grid grid-2 gap-4 mb-5">
+        <div>
+          <label class="input-label">Full name *</label>
+          <input class="input" id="name" placeholder="e.g. Ms. Aisha Rauf">
+        </div>
+        <div>
+          <label class="input-label">Email *</label>
+          <input type="email" class="input" id="email" placeholder="aisha.rauf@cia.edu">
+        </div>
+        <div>
+          <label class="input-label">Years of experience</label>
+          <input type="number" class="input" id="years" min="0" max="40" value="3">
+        </div>
+        <div>
+          <label class="input-label">Start date</label>
+          <input type="date" class="input" id="startDate">
+        </div>
+      </div>
+
+      <div class="mb-5">
+        <label class="input-label">Subjects to teach</label>
+        <div id="subjBox" class="grid grid-2 gap-2"></div>
+      </div>
+
+      <div class="mb-5">
+        <label class="input-label">Classes to assign</label>
+        <div id="classBox" class="grid grid-3 gap-2"></div>
+      </div>
+
+      <div class="mb-6">
+        <label class="input-label">Notes (optional)</label>
+        <textarea class="textarea" id="notes" placeholder="Any context about this hire — strengths, mentor pairing, etc."></textarea>
+      </div>
+
+      <div class="card p-4 mb-6" style="background: var(--accent-tint); border-color: var(--accent-soft);">
+        <div class="flex items-start gap-3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" style="margin-top:2px;"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/></svg>
+          <div style="flex:1;">
+            <div class="text-sm font-semibold text-accent mb-1">AI onboarding suggestions</div>
+            <div class="text-sm text-text-2" id="aiSuggestion">Pick a subject and class to see suggested mentor pairings and class composition based on the teacher's profile.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2">
+        <a href="teachers.html" class="btn btn-secondary">Cancel</a>
+        <button class="btn btn-primary" id="onboardBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="20 6 9 17 4 12"/></svg><span>Send invite &amp; create account</span></button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({ role: 'admin', active: 'teachers', breadcrumb: [{ label: 'Dashboard', href: 'dashboard.html' }, { label: 'Teachers', href: 'teachers.html' }, { label: 'Onboard' }] });
+
+  const subjects = Store.subjects();
+  const classes = Store.classes();
+
+  const selSubjects = new Set();
+  const selClasses = new Set();
+
+  document.getElementById('startDate').value = new Date().toISOString().slice(0, 10);
+
+  function renderSubj() {
+    document.getElementById('subjBox').innerHTML = subjects.map((s) => {
+      const checked = selSubjects.has(s.id);
+      return `
+        <label class="flex items-center gap-3 cursor-pointer" style="padding:10px 12px; border:1px solid ${checked ? 'var(--accent)' : 'var(--border)'}; border-radius:8px; background:${checked ? 'var(--accent-tint)' : '#fff'};">
+          <input type="checkbox" data-subj="${s.id}" ${checked ? 'checked' : ''} style="accent-color: var(--accent);">
+          <div class="avatar ${s.color}" style="width:24px; height:24px; font-size:10px;">${s.code}</div>
+          <span class="text-sm" style="flex:1;">${s.name}</span>
+        </label>
+      `;
+    }).join('');
+    document.querySelectorAll('input[data-subj]').forEach((cb) => {
+      cb.addEventListener('change', (e) => {
+        const id = e.target.getAttribute('data-subj');
+        if (e.target.checked) selSubjects.add(id); else selSubjects.delete(id);
+        renderSubj(); updateSuggestion();
+      });
+    });
+  }
+
+  function renderClass() {
+    document.getElementById('classBox').innerHTML = classes.map((c) => {
+      const checked = selClasses.has(c.id);
+      return `
+        <label class="flex items-center gap-3 cursor-pointer" style="padding:10px 12px; border:1px solid ${checked ? 'var(--accent)' : 'var(--border)'}; border-radius:8px; background:${checked ? 'var(--accent-tint)' : '#fff'};">
+          <input type="checkbox" data-class="${c.id}" ${checked ? 'checked' : ''} style="accent-color: var(--accent);">
+          <span class="text-sm" style="flex:1;">${c.name}</span>
+          <span class="text-xs text-text-2">${Store.studentsInClass(c.id).length}</span>
+        </label>
+      `;
+    }).join('');
+    document.querySelectorAll('input[data-class]').forEach((cb) => {
+      cb.addEventListener('change', (e) => {
+        const id = e.target.getAttribute('data-class');
+        if (e.target.checked) selClasses.add(id); else selClasses.delete(id);
+        renderClass(); updateSuggestion();
+      });
+    });
+  }
+
+  function updateSuggestion() {
+    if (!selSubjects.size || !selClasses.size) {
+      document.getElementById('aiSuggestion').textContent = 'Pick a subject and class to see suggested mentor pairings and class composition.';
+      return;
+    }
+    const subjId = [...selSubjects][0];
+    const peers = Store.teachers().filter((t) => t.subjectIds.includes(subjId));
+    const mentor = peers.sort((a, b) => b.yearsExperience - a.yearsExperience)[0];
+    const peerCount = peers.length;
+    document.getElementById('aiSuggestion').innerHTML = `
+      Suggested mentor: <strong>${mentor.name}</strong> (${mentor.yearsExperience} years, currently teaching ${mentor.classIds.length} classes).
+      ${peerCount} other teacher${peerCount === 1 ? '' : 's'} teaches ${Store.subject(subjId).name} — collaborative planning recommended for the first term.
+      Selected ${selClasses.size} class${selClasses.size === 1 ? '' : 'es'} (~${[...selClasses].reduce((s, cid) => s + Store.studentsInClass(cid).length, 0)} students total).
+    `;
+  }
+
+  renderSubj(); renderClass(); updateSuggestion();
+
+  document.getElementById('onboardBtn').addEventListener('click', () => {
+    const name = document.getElementById('name').value.trim();
+    const email = document.getElementById('email').value.trim();
+    if (!name || !email) { UI.toast('Name and email are required', 'error'); return; }
+    if (!selSubjects.size) { UI.toast('Assign at least one subject', 'error'); return; }
+    if (!selClasses.size) { UI.toast('Assign at least one class', 'error'); return; }
+
+    const colors = ['indigo', 'emerald', 'amber', 'rose', 'sky', 'violet'];
+    Store.addTeacher({
+      id: Store.newId('tch'),
+      name, email,
+      subjectIds: [...selSubjects],
+      classIds: [...selClasses],
+      yearsExperience: parseInt(document.getElementById('years').value, 10) || 0,
+      avatarColor: colors[Math.floor(Math.random() * colors.length)],
+      joinedAt: document.getElementById('startDate').value,
+    });
+
+    UI.modal({
+      title: 'Teacher onboarded',
+      body: `
+        <div class="text-sm mb-3">
+          <strong>${name}</strong> has been added to the school. An invite email has been sent to <strong>${email}</strong> with login instructions.
+        </div>
+        <div class="card p-3 mb-3" style="background:#fafafa;">
+          <div class="text-xs text-text-2 mb-2">Assigned</div>
+          <div class="flex" style="gap:6px; flex-wrap:wrap;">
+            ${[...selSubjects].map((id) => UI.chipForSubject(Store.subject(id))).join('')}
+            ${[...selClasses].map((id) => `<span class="chip chip-neutral">${Store.class(id).name}</span>`).join('')}
+          </div>
+        </div>
+        <div class="text-xs text-text-3">The teacher will appear on the teachers page once they activate their account (auto-activated in this demo).</div>
+      `,
+      actions: [
+        { label: 'View teacher', variant: 'primary', onClick: () => { location.href = 'teachers.html'; return false; } },
+      ],
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Detail · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<main id="app">
+  <div class="page" id="page"></div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const studentId = params.get('id') || 'stu_1';
+  const s = Store.student(studentId);
+  const cls = Store.class(s.classId);
+  const me = Store.teacher(Store.get().currentUser.teacher);
+
+  Nav.render({
+    role: 'teacher',
+    active: 'students',
+    breadcrumb: [
+      { label: 'Dashboard', href: 'dashboard.html' },
+      { label: 'My Students', href: 'students.html' },
+      { label: s.name },
+    ],
+  });
+
+  const atts = Store.attemptsForStudent(s.id);
+  const sortedAtts = atts.slice().sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+  const avg = atts.length ? Math.round(atts.reduce((a, x) => a + x.percent, 0) / atts.length) : 0;
+  const mastery = Store.studentMastery(s.id);
+  const flagged = Store.alerts().some((a) => a.target.studentId === s.id);
+
+  document.getElementById('page').innerHTML = `
+    <div class="flex items-start justify-between mb-6">
+      <div class="flex items-center gap-4">
+        ${UI.avatar(s, 64)}
+        <div>
+          <h1 class="page-title" style="margin-bottom:2px;">${s.name}</h1>
+          <p style="margin:0; color:var(--text-2); font-size:14px;">${cls.name} · ${s.email} · Joined ${UI.formatDate(s.joinedAt)}</p>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button class="btn btn-secondary btn-sm">${Nav.icon('bell')}<span>Send reminder</span></button>
+        <button class="btn btn-secondary btn-sm">${Nav.icon('download')}<span>Export report</span></button>
+      </div>
+    </div>
+
+    ${flagged ? `
+      <div class="card p-4 mb-6" style="border-color: #fde68a; background: #fffbeb;">
+        <div class="flex items-start gap-3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" style="margin-top:2px;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <div style="flex:1;">
+            <div class="font-semibold text-sm" style="color:#b45309;">Pattern flag</div>
+            <div class="text-sm text-text-2 mt-1">${(Store.alerts().find((a) => a.target.studentId === s.id) || {}).message || ''}</div>
+            <div class="text-xs text-text-3 mt-2">Auto-detected · This is an indicator, not a diagnosis. Recommend a brief check-in.</div>
+          </div>
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="grid grid-4 gap-4 mb-6">
+      ${UI.statCard({ label: 'Avg score', value: avg + '%', delta: '+3% vs last month' })}
+      ${UI.statCard({ label: 'Quizzes attempted', value: atts.length, delta: 'this term' })}
+      ${UI.statCard({ label: 'Strongest topic', value: mastery.length ? mastery.sort((a,b)=>b.percent-a.percent)[0].percent + '%' : '—', delta: mastery.length ? Store.topic(mastery[0].subjectId, mastery.sort((a,b)=>b.percent-a.percent)[0].topicId)?.name || '' : '' })}
+      ${UI.statCard({ label: 'Weakest topic', value: mastery.length ? mastery.sort((a,b)=>a.percent-b.percent)[0].percent + '%' : '—', delta: mastery.length ? Store.topic(mastery[0].subjectId, mastery.sort((a,b)=>a.percent-b.percent)[0].topicId)?.name || '' : '' })}
+    </div>
+
+    <div class="grid gap-6 mb-6" style="grid-template-columns: 2fr 1fr;">
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-1">Score trend</div>
+        <div class="text-sm text-text-2 mb-4">Last 14 quiz attempts</div>
+        <div style="height:240px;"><canvas id="trendChart"></canvas></div>
+      </div>
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-1">Topic mastery</div>
+        <div class="text-sm text-text-2 mb-4">Across attempted topics</div>
+        <div id="masteryList"></div>
+      </div>
+    </div>
+
+    <div class="card p-6">
+      <div class="text-lg font-semibold mb-4">Quiz history</div>
+      <div id="historyList"></div>
+    </div>
+  `;
+
+  // Trend
+  const trendData = sortedAtts.slice(0, 14).reverse().map((a) => a.percent);
+  const trendLabels = sortedAtts.slice(0, 14).reverse().map((a) => UI.formatDateShort(a.completedAt));
+  if (trendData.length) {
+    Charts.line(document.getElementById('trendChart'), {
+      labels: trendLabels,
+      datasets: [{ label: 'Score', data: trendData }],
+      options: { scales: { y: { suggestedMax: 100, suggestedMin: 0 } } },
+    });
+  } else {
+    document.getElementById('trendChart').parentElement.innerHTML = UI.emptyState({ icon: 'chart', title: 'No attempts yet', body: 'Once this student takes a quiz, the trend will populate.' });
+  }
+
+  // Mastery
+  document.getElementById('masteryList').innerHTML = mastery.length ? mastery.sort((a,b)=>a.percent-b.percent).slice(0, 8).map((m) => {
+    const topic = Store.topic(m.subjectId, m.topicId);
+    const subj = Store.subject(m.subjectId);
+    const color = m.percent > 70 ? '#047857' : m.percent > 50 ? '#b45309' : '#b91c1c';
+    return `
+      <div style="padding:8px 0;">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-sm">${topic?.name || 'Topic'}</div>
+          <div class="text-xs font-semibold" style="color:${color};">${m.percent}%</div>
+        </div>
+        ${UI.progressBar(m.percent)}
+      </div>
+    `;
+  }).join('') : '<div class="text-sm text-text-3">No mastery data yet.</div>';
+
+  // History
+  document.getElementById('historyList').innerHTML = sortedAtts.length ? sortedAtts.map((a) => {
+    const qz = Store.quiz(a.quizId);
+    if (!qz) return '';
+    const subj = Store.subject(qz.subjectId);
+    const scoreColor = a.percent >= 70 ? '#047857' : a.percent >= 50 ? '#b45309' : '#b91c1c';
+    return `
+      <div class="flex items-center justify-between" style="padding:12px 0; border-bottom:1px solid var(--divider);">
+        <div class="flex items-center gap-3" style="flex:1; min-width:0;">
+          <div class="avatar ${subj.color}" style="width:32px; height:32px; border-radius:8px; font-size:11px;">${subj.code}</div>
+          <div style="min-width:0;">
+            <div class="text-sm font-medium" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${qz.title}</div>
+            <div class="text-xs text-text-2">${UI.formatDate(a.completedAt)} · ${Math.floor(a.durationSec/60)}m ${a.durationSec%60}s ${a.source === 'scan' ? '· OCR scan' : ''}</div>
+          </div>
+        </div>
+        <div class="text-right" style="margin-left:16px;">
+          <div class="font-semibold" style="color:${scoreColor};">${a.percent}%</div>
+          <div class="text-xs text-text-2">${a.score}/${a.total}</div>
+        </div>
+      </div>
+    `;
+  }).join('') : UI.emptyState({ icon: 'edit', title: 'No history yet', body: 'No quiz attempts recorded for this student.' });
+</script>
+</body>
+</html>

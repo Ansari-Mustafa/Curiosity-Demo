@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Students · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body>
+<main id="app">
+  <div class="page">
+    <h1 class="page-title">My Students</h1>
+    <p class="page-subtitle">Every student in the classes you teach. Click any row to drill into their full mastery profile.</p>
+
+    <div class="card mb-4 p-4">
+      <div class="flex items-center gap-3">
+        <div class="relative" style="flex:1;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-3);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input class="input" placeholder="Search students…" id="search" style="padding-left:36px;">
+        </div>
+        <select class="select" id="classFilter" style="width:200px;">
+          <option value="all">All my classes</option>
+        </select>
+        <select class="select" id="sortBy" style="width:200px;">
+          <option value="name">Sort: Name</option>
+          <option value="avg">Sort: Avg score</option>
+          <option value="weak">Sort: Most weak topics</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card overflow-hidden">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Class</th>
+            <th>Avg score</th>
+            <th>Trend</th>
+            <th>Weakest topic</th>
+            <th>Last active</th>
+            <th>Flags</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({
+    role: 'teacher',
+    active: 'students',
+    breadcrumb: [{ label: 'Dashboard', href: 'dashboard.html' }, { label: 'My Students' }],
+  });
+
+  const me = Store.teacher(Store.get().currentUser.teacher);
+  const myClasses = me.classIds.map((id) => Store.class(id));
+  const myStudents = myClasses.flatMap((c) => Store.studentsInClass(c.id));
+
+  const classFilter = document.getElementById('classFilter');
+  myClasses.forEach((c) => {
+    const opt = document.createElement('option');
+    opt.value = c.id; opt.textContent = c.name;
+    classFilter.appendChild(opt);
+  });
+
+  function studentSummary(s) {
+    const atts = Store.attemptsForStudent(s.id);
+    const avg = atts.length ? Math.round(atts.reduce((a, x) => a + x.percent, 0) / atts.length) : null;
+    // simple trend: last 3 vs prior 3
+    const sorted = atts.slice().sort((a, b) => new Date(a.completedAt) - new Date(b.completedAt));
+    const last = sorted.slice(-3);
+    const prior = sorted.slice(-6, -3);
+    let trend = 'flat';
+    if (last.length && prior.length) {
+      const lastAvg = last.reduce((a, x) => a + x.percent, 0) / last.length;
+      const priorAvg = prior.reduce((a, x) => a + x.percent, 0) / prior.length;
+      if (lastAvg - priorAvg > 4) trend = 'up';
+      else if (priorAvg - lastAvg > 4) trend = 'down';
+    }
+    // weakest topic
+    const mastery = Store.studentMastery(s.id);
+    const weakest = mastery.sort((a, b) => a.percent - b.percent)[0];
+    const weakestTopic = weakest ? Store.topic(weakest.subjectId, weakest.topicId) : null;
+    const lastActive = sorted.length ? sorted[sorted.length - 1].completedAt : null;
+    return { avg, trend, weakest, weakestTopic, lastActive };
+  }
+
+  function render() {
+    const search = document.getElementById('search').value.toLowerCase();
+    const classId = classFilter.value;
+    const sortBy = document.getElementById('sortBy').value;
+
+    let students = myStudents
+      .filter((s) => classId === 'all' || s.classId === classId)
+      .filter((s) => s.name.toLowerCase().includes(search))
+      .map((s) => ({ s, sum: studentSummary(s) }));
+
+    if (sortBy === 'avg') students.sort((a, b) => (b.sum.avg || 0) - (a.sum.avg || 0));
+    else if (sortBy === 'weak') students.sort((a, b) => (a.sum.weakest?.percent ?? 100) - (b.sum.weakest?.percent ?? 100));
+    else students.sort((a, b) => a.s.name.localeCompare(b.s.name));
+
+    document.getElementById('rows').innerHTML = students.length ? students.map(({ s, sum }) => {
+      const cls = Store.class(s.classId);
+      const trendIcon = sum.trend === 'up' ? '<span class="text-emerald">↑ improving</span>'
+        : sum.trend === 'down' ? '<span class="text-rose">↓ declining</span>'
+        : '<span class="text-text-3">→ steady</span>';
+      const weakest = sum.weakestTopic
+        ? `<span class="chip chip-${sum.weakest.percent < 50 ? 'danger' : 'warning'}">${sum.weakestTopic.name} · ${sum.weakest.percent}%</span>`
+        : '<span class="text-xs text-text-3">—</span>';
+      const flagged = Store.alerts().some((a) => a.target.studentId === s.id);
+      const flagHtml = flagged
+        ? `<span class="chip severity-low" title="System flagged: behavioral pattern">⚑ Pattern</span>`
+        : '<span class="text-text-3 text-xs">—</span>';
+      return `
+        <tr style="cursor:pointer;" onclick="location.href='student-detail.html?id=${s.id}'">
+          <td>
+            <div class="flex items-center gap-3">
+              ${UI.avatar(s, 32)}
+              <div>
+                <div class="font-medium text-sm">${s.name}</div>
+                <div class="text-xs text-text-3">${s.email}</div>
+              </div>
+            </div>
+          </td>
+          <td><span class="text-sm">${cls.name}</span></td>
+          <td>
+            ${sum.avg !== null ? `<div class="flex items-center gap-2"><span class="font-semibold">${sum.avg}%</span></div>` : '<span class="text-xs text-text-3">No attempts</span>'}
+          </td>
+          <td><span class="text-sm">${trendIcon}</span></td>
+          <td>${weakest}</td>
+          <td><span class="text-sm text-text-2">${sum.lastActive ? UI.formatTimeAgo(sum.lastActive) : '—'}</span></td>
+          <td>${flagHtml}</td>
+        </tr>
+      `;
+    }).join('') : `<tr><td colspan="7">${UI.emptyState({ icon: 'user', title: 'No students match', body: 'Try clearing the filters.' })}</td></tr>`;
+  }
+
+  ['search', 'classFilter', 'sortBy'].forEach((id) => document.getElementById(id).addEventListener('input', render));
+  render();
+</script>
+</body>
+</html>

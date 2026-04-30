@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quizzes · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body>
+<main id="app">
+  <div class="page">
+    <h1 class="page-title">Quizzes</h1>
+    <p class="page-subtitle">All quizzes assigned to you. Pending ones are at the top.</p>
+
+    <div class="flex items-center gap-2 mb-5">
+      <button class="btn btn-secondary btn-sm tab active" data-tab="pending">Pending</button>
+      <button class="btn btn-secondary btn-sm tab" data-tab="completed">Completed</button>
+      <button class="btn btn-secondary btn-sm tab" data-tab="all">All</button>
+    </div>
+
+    <div id="list"></div>
+  </div>
+</main>
+
+<style>
+.tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+</style>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({ role: 'student', active: 'quizzes', breadcrumb: [{ label: 'Home', href: 'dashboard.html' }, { label: 'Quizzes' }] });
+
+  const me = Store.student(Store.get().currentUser.student);
+  const myQuizzes = Store.quizzesForStudent(me.id);
+  const myAtts = Store.attemptsForStudent(me.id);
+
+  let tab = 'pending';
+  function render() {
+    const items = myQuizzes.map((qz) => {
+      const att = myAtts.find((a) => a.quizId === qz.id);
+      return { qz, att, status: att ? 'completed' : 'pending' };
+    });
+    const filtered = tab === 'all' ? items : items.filter((i) => i.status === tab);
+    document.getElementById('list').innerHTML = filtered.length ? `
+      <div class="grid gap-3">
+        ${filtered.sort((a,b) => {
+          // pending sorted by due date asc, completed by completed desc
+          if (a.status === 'pending' && b.status === 'pending') return new Date(a.qz.dueDate) - new Date(b.qz.dueDate);
+          if (a.status === 'completed' && b.status === 'completed') return new Date(b.att.completedAt) - new Date(a.att.completedAt);
+          return a.status === 'pending' ? -1 : 1;
+        }).map(({ qz, att }) => {
+          const subj = Store.subject(qz.subjectId);
+          const teacher = Store.teacher(qz.createdBy);
+          const overdue = !att && new Date(qz.dueDate) < new Date();
+          const status = att
+            ? `<div class="text-right">
+                 <div class="font-semibold" style="color:${att.percent >= 70 ? '#047857' : att.percent >= 50 ? '#b45309' : '#b91c1c'};">${att.percent}%</div>
+                 <div class="text-xs text-text-2">${att.score}/${att.total}</div>
+               </div>`
+            : `<div class="text-right">
+                 <div class="text-xs ${overdue ? 'text-rose' : 'text-text-2'}" style="font-weight:500;">${UI.relativeDueDate(qz.dueDate)}</div>
+                 <button class="btn btn-primary btn-sm mt-1">Start →</button>
+               </div>`;
+          const link = att ? `quiz-result.html?id=${att.id}` : `quiz-attempt.html?id=${qz.id}`;
+          return `
+            <a href="${link}" class="card card-hover p-5" style="display:flex; align-items:center; justify-content:space-between; text-decoration:none; color:inherit;">
+              <div class="flex items-center gap-4" style="flex:1; min-width:0;">
+                <div class="avatar ${subj.color}" style="width:44px; height:44px; border-radius:10px; font-size:13px;">${subj.code}</div>
+                <div style="min-width:0;">
+                  <div class="font-semibold" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${qz.title}</div>
+                  <div class="text-sm text-text-2 mt-1">${subj.name} · ${qz.questionIds.length} questions · by ${teacher.name}</div>
+                </div>
+              </div>
+              <div style="margin-left:16px;">${status}</div>
+            </a>
+          `;
+        }).join('')}
+      </div>
+    ` : UI.emptyState({ icon: 'edit', title: tab === 'pending' ? 'All caught up!' : 'No quizzes yet', body: 'Check back later or browse other subjects.' });
+  }
+  render();
+
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      tab = btn.getAttribute('data-tab');
+      render();
+    });
+  });
+</script>
+</body>
+</html>

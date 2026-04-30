@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teacher Dashboard · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<main id="app">
+  <div class="page">
+    <div id="hero"></div>
+
+    <div id="alerts" class="mb-6"></div>
+
+    <div class="grid grid-4 gap-4 mb-6" id="stats"></div>
+
+    <div class="grid gap-6" style="grid-template-columns: 2fr 1fr;">
+      <div class="card p-6">
+        <div class="flex justify-between items-center mb-4">
+          <div>
+            <div class="text-lg font-semibold">Class performance — last 14 days</div>
+            <div class="text-sm text-text-2 mt-1">Average quiz score across your assigned classes</div>
+          </div>
+          <select class="select" style="width:auto;" id="classFilter">
+            <option value="all">All classes</option>
+          </select>
+        </div>
+        <div style="height: 240px;"><canvas id="trendChart"></canvas></div>
+      </div>
+
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-1">Topic mastery</div>
+        <div class="text-sm text-text-2 mb-4">Across all your students</div>
+        <div style="height: 240px;"><canvas id="masteryChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid gap-6 mt-6" style="grid-template-columns: 1fr 1fr;">
+      <div class="card p-6">
+        <div class="flex justify-between items-center mb-4">
+          <div class="text-lg font-semibold">Recent quiz activity</div>
+          <a href="quiz-generator.html" class="text-sm text-accent" style="text-decoration:none; font-weight:500;">Generate new →</a>
+        </div>
+        <div id="recentQuizzes"></div>
+      </div>
+
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-1">Quick actions</div>
+        <div class="text-sm text-text-2 mb-4">Things you might want to do right now</div>
+        <div class="grid grid-2 gap-3">
+          <a class="card card-hover p-4 cursor-pointer" href="upload-paper.html" style="text-decoration:none; color:inherit;">
+            <div style="width:36px; height:36px; border-radius:8px; background:var(--accent-tint); color:var(--accent); display:flex; align-items:center; justify-content:center; margin-bottom:10px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <div class="font-semibold text-sm">Upload past paper</div>
+            <div class="text-xs text-text-2 mt-1">AI extracts and tags every question</div>
+          </a>
+          <a class="card card-hover p-4 cursor-pointer" href="quiz-generator.html" style="text-decoration:none; color:inherit;">
+            <div style="width:36px; height:36px; border-radius:8px; background:var(--emerald-tint); color:#047857; display:flex; align-items:center; justify-content:center; margin-bottom:10px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4z"/></svg>
+            </div>
+            <div class="font-semibold text-sm">Generate quiz</div>
+            <div class="text-xs text-text-2 mt-1">Pick topics, AI builds the quiz</div>
+          </a>
+          <a class="card card-hover p-4 cursor-pointer" href="scan-quiz.html" style="text-decoration:none; color:inherit;">
+            <div style="width:36px; height:36px; border-radius:8px; background:var(--amber-tint); color:#b45309; display:flex; align-items:center; justify-content:center; margin-bottom:10px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+            </div>
+            <div class="font-semibold text-sm">Scan paper quiz</div>
+            <div class="text-xs text-text-2 mt-1">Upload photos for OCR grading</div>
+          </a>
+          <a class="card card-hover p-4 cursor-pointer" href="ai-insights.html" style="text-decoration:none; color:inherit;">
+            <div style="width:36px; height:36px; border-radius:8px; background:var(--violet-tint); color:#6d28d9; display:flex; align-items:center; justify-content:center; margin-bottom:10px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/></svg>
+            </div>
+            <div class="font-semibold text-sm">Ask the AI</div>
+            <div class="text-xs text-text-2 mt-1">Insights about your students</div>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({
+    role: 'teacher',
+    active: 'dashboard',
+    breadcrumb: [{ label: 'Dashboard' }],
+  });
+
+  const me = Store.teacher(Store.get().currentUser.teacher);
+  const myClasses = me.classIds.map((id) => Store.class(id));
+  const mySubjects = me.subjectIds.map((id) => Store.subject(id));
+  const allMyStudents = myClasses.flatMap((c) => Store.studentsInClass(c.id));
+  const allMyAttempts = allMyStudents.flatMap((s) => Store.attemptsForStudent(s.id))
+    .filter((a) => {
+      const q = Store.quiz(a.quizId);
+      return q && me.subjectIds.includes(q.subjectId);
+    });
+
+  // Hero greeting
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  document.getElementById('hero').innerHTML = `
+    <h1 class="page-title">${greeting}, ${me.name.split(' ')[1] || me.name}</h1>
+    <p class="page-subtitle">You have ${myClasses.length} classes and ${allMyStudents.length} students under your care.</p>
+  `;
+
+  // Alerts
+  const alerts = Store.alertsForRole('teacher').filter((a) => !a.target.teacherId || a.target.teacherId === me.id);
+  if (alerts.length) {
+    document.getElementById('alerts').innerHTML = `
+      <div class="card p-5" style="border-color: #fecaca; background: #fef2f2;">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#b91c1c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <div class="font-semibold" style="color:#b91c1c;">${alerts.length} attention items</div>
+          </div>
+          <span class="text-xs text-text-2">From the last 7 days</span>
+        </div>
+        <div class="flex flex-col gap-2">
+          ${alerts.map((a) => `
+            <div class="flex items-start gap-3 p-3" style="background:#fff; border-radius:10px; border:1px solid #fecaca;">
+              ${UI.severityChip(a.severity)}
+              <div class="flex-1 text-sm">${a.message}</div>
+              <button class="btn btn-secondary btn-sm">View</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // Stats
+  const avgScore = allMyAttempts.length
+    ? Math.round(allMyAttempts.reduce((s, a) => s + a.percent, 0) / allMyAttempts.length)
+    : 0;
+  const pendingHomeworks = mySubjects.flatMap((s) => Store.homeworks().filter((h) => h.subjectId === s.id && h.assignedBy === me.id)).length;
+  const quizzesThisWeek = Store.quizzesByTeacher(me.id).filter((q) => {
+    return new Date(q.createdAt).getTime() > Date.now() - 14 * 86400000;
+  }).length;
+  document.getElementById('stats').innerHTML = `
+    ${UI.statCard({ label: 'Active classes', value: myClasses.length, delta: 'across ' + mySubjects.length + ' subjects' })}
+    ${UI.statCard({ label: 'Students', value: allMyStudents.length, delta: '+3 this term' })}
+    ${UI.statCard({ label: 'Avg quiz score', value: avgScore + '%', delta: '+4% vs last week' })}
+    ${UI.statCard({ label: 'Quizzes this week', value: quizzesThisWeek, delta: pendingHomeworks + ' homeworks pending' })}
+  `;
+
+  // Class filter
+  const classFilter = document.getElementById('classFilter');
+  myClasses.forEach((c) => {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = c.name;
+    classFilter.appendChild(opt);
+  });
+
+  // Trend chart
+  function buildTrend(filterClassId) {
+    const days = 14;
+    const labels = Array.from({ length: days }, (_, i) => {
+      const d = new Date(Date.now() - (days - 1 - i) * 86400000);
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    });
+    const datasets = myClasses
+      .filter((c) => filterClassId === 'all' || c.id === filterClassId)
+      .map((c) => {
+        const studentIds = Store.studentsInClass(c.id).map((s) => s.id);
+        const atts = allMyAttempts.filter((a) => studentIds.includes(a.studentId));
+        const dataByDay = labels.map((_, i) => {
+          const dayStart = Date.now() - (days - 1 - i) * 86400000 - 12 * 3600 * 1000;
+          const dayEnd = dayStart + 86400000;
+          const dayAtts = atts.filter((a) => {
+            const t = new Date(a.completedAt).getTime();
+            return t >= dayStart && t < dayEnd;
+          });
+          if (!dayAtts.length) return null;
+          return Math.round(dayAtts.reduce((s, a) => s + a.percent, 0) / dayAtts.length);
+        });
+        // Fill nulls with last known value to make line continuous
+        let last = 65;
+        const filled = dataByDay.map((v) => {
+          if (v === null) return last;
+          last = v;
+          return v;
+        });
+        return { label: c.name, data: filled };
+      });
+    if (window._trendChart) window._trendChart.destroy();
+    window._trendChart = Charts.line(document.getElementById('trendChart'), {
+      labels,
+      datasets,
+      options: { scales: { y: { suggestedMax: 100, suggestedMin: 30 } } },
+    });
+  }
+  buildTrend('all');
+  classFilter.addEventListener('change', (e) => buildTrend(e.target.value));
+
+  // Mastery radar
+  const subj = mySubjects[0];
+  if (subj) {
+    const masteryData = subj.topics.map((t) => {
+      const attsForTopic = allMyAttempts.flatMap((a) => a.answers.filter((ans) => {
+        const q = Store.question(ans.questionId);
+        return q && q.topicId === t.id;
+      }));
+      if (!attsForTopic.length) return 50 + Math.random() * 30;
+      const correct = attsForTopic.filter((a) => a.correct).length;
+      return Math.round((correct / attsForTopic.length) * 100);
+    });
+    Charts.radar(document.getElementById('masteryChart'), {
+      labels: subj.topics.map((t) => t.name),
+      datasets: [{ label: subj.name, data: masteryData }],
+    });
+  }
+
+  // Recent quiz activity
+  const recentQuizzes = Store.quizzesByTeacher(me.id).slice(0, 5);
+  document.getElementById('recentQuizzes').innerHTML = recentQuizzes.length ? recentQuizzes.map((qz) => {
+    const subj = Store.subject(qz.subjectId);
+    const cls = Store.class(qz.classId);
+    const atts = Store.attemptsForQuiz(qz.id);
+    const totalStudents = Store.studentsInClass(qz.classId).length;
+    const avg = atts.length ? Math.round(atts.reduce((s, a) => s + a.percent, 0) / atts.length) : 0;
+    return `
+      <div class="flex items-center justify-between" style="padding:12px 0; border-bottom:1px solid var(--divider);">
+        <div class="flex items-center gap-3" style="flex:1; min-width:0;">
+          <div class="avatar ${subj.color}" style="width:36px; height:36px; border-radius:8px;">${subj.code}</div>
+          <div style="min-width:0;">
+            <div class="font-medium text-sm" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${qz.title}</div>
+            <div class="text-xs text-text-2">${cls.name} · ${qz.questionIds.length} questions · ${UI.formatDateShort(qz.createdAt)}</div>
+          </div>
+        </div>
+        <div class="text-right" style="margin-left:16px;">
+          <div class="text-sm font-semibold">${atts.length}/${totalStudents}</div>
+          <div class="text-xs text-text-2">avg ${avg}%</div>
+        </div>
+      </div>
+    `;
+  }).join('') : UI.emptyState({ icon: 'edit', title: 'No quizzes yet', body: 'Generate your first quiz from past papers.', action: { href: 'quiz-generator.html', label: 'Generate quiz' } });
+</script>
+</body>
+</html>

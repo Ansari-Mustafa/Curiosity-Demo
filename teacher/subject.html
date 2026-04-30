@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Subject Detail · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<main id="app">
+  <div class="page" id="page"></div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const subjectId = params.get('id') || Store.teacher(Store.get().currentUser.teacher).subjectIds[0];
+  const subj = Store.subject(subjectId);
+  const me = Store.teacher(Store.get().currentUser.teacher);
+
+  Nav.render({
+    role: 'teacher',
+    active: 'subjects',
+    breadcrumb: [
+      { label: 'Dashboard', href: 'dashboard.html' },
+      { label: 'My Subjects', href: 'subjects.html' },
+      { label: subj.name },
+    ],
+  });
+
+  const myClasses = me.classIds.map((id) => Store.class(id));
+  const myStudents = myClasses.flatMap((c) => Store.studentsInClass(c.id));
+  const papers = Store.papersForSubject(subj.id);
+  const questions = Store.questionsForSubject(subj.id);
+  const subjectAttempts = Store.attempts().filter((a) => {
+    const q = Store.quiz(a.quizId);
+    return q && q.subjectId === subj.id && myStudents.find((s) => s.id === a.studentId);
+  });
+
+  // Topic mastery for heatmap
+  const topicMasteryByClass = {};
+  myClasses.forEach((cls) => {
+    const studentIds = Store.studentsInClass(cls.id).map((s) => s.id);
+    topicMasteryByClass[cls.id] = subj.topics.map((t) => {
+      const atts = subjectAttempts.filter((a) => studentIds.includes(a.studentId)).flatMap((a) => a.answers.filter((ans) => {
+        const q = Store.question(ans.questionId);
+        return q && q.topicId === t.id;
+      }));
+      if (!atts.length) return null;
+      return Math.round((atts.filter((a) => a.correct).length / atts.length) * 100);
+    });
+  });
+
+  document.getElementById('page').innerHTML = `
+    <div class="flex items-start justify-between mb-6">
+      <div class="flex items-center gap-4">
+        <div class="avatar ${subj.color}" style="width:56px; height:56px; border-radius:14px; font-size:18px;">${subj.code}</div>
+        <div>
+          <h1 class="page-title" style="margin-bottom:2px;">${subj.name}</h1>
+          <p style="margin:0; color:var(--text-2); font-size:14px;">Cambridge syllabus ${subj.code} · ${subj.topics.length} topics · ${papers.length} past papers</p>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <a href="upload-paper.html?subject=${subj.id}" class="btn btn-secondary btn-sm">${Nav.icon('upload')}<span>Upload paper</span></a>
+        <a href="quiz-generator.html?subject=${subj.id}" class="btn btn-primary btn-sm">${Nav.icon('plus')}<span>Generate quiz</span></a>
+      </div>
+    </div>
+
+    <div class="grid grid-4 gap-4 mb-6">
+      ${UI.statCard({ label: 'Question bank', value: questions.length, delta: 'from ' + papers.length + ' papers' })}
+      ${UI.statCard({ label: 'Avg score', value: (subjectAttempts.length ? Math.round(subjectAttempts.reduce((s,a)=>s+a.percent,0)/subjectAttempts.length) : 0) + '%', delta: '+3% this week' })}
+      ${UI.statCard({ label: 'Quizzes assigned', value: Store.quizzesByTeacher(me.id).filter((q)=>q.subjectId===subj.id).length, delta: 'across all classes' })}
+      ${UI.statCard({ label: 'Coverage', value: Store.syllabusCoverage(subj.id) + '%', delta: 'syllabus complete' })}
+    </div>
+
+    <div class="card p-6 mb-6">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <div class="text-lg font-semibold">Topic mastery heatmap</div>
+          <div class="text-sm text-text-2 mt-1">Average score per topic, per class. Tap to drill in.</div>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-text-2">
+          <span>Low</span>
+          <div style="width:80px; height:8px; border-radius:4px; background: linear-gradient(to right, #eef2ff, #4f46e5);"></div>
+          <span>High</span>
+        </div>
+      </div>
+      <div id="heatmap"></div>
+    </div>
+
+    <div class="grid gap-6" style="grid-template-columns: 2fr 1fr;">
+      <div class="card p-6">
+        <div class="flex items-center justify-between mb-4">
+          <div class="text-lg font-semibold">Past papers</div>
+          <a href="papers.html?subject=${subj.id}" class="text-sm text-accent" style="text-decoration:none; font-weight:500;">View all →</a>
+        </div>
+        <div id="papersList"></div>
+      </div>
+
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-4">Topics</div>
+        <div id="topicsList"></div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('heatmap').innerHTML = Charts.heatmapHtml({
+    rowLabels: myClasses.map((c) => c.name),
+    colLabels: subj.topics.map((t) => t.name.length > 18 ? t.name.slice(0, 16) + '…' : t.name),
+    data: myClasses.map((c) => topicMasteryByClass[c.id]),
+  });
+
+  document.getElementById('papersList').innerHTML = papers.slice(0, 6).map((p) => `
+    <div class="flex items-center justify-between" style="padding:10px 0; border-bottom:1px solid var(--divider);">
+      <div class="flex items-center gap-3" style="flex:1; min-width:0;">
+        <div style="width:32px; height:32px; border-radius:6px; background:#f5f5f5; display:flex; align-items:center; justify-content:center;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#525252" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <div style="min-width:0;">
+          <div class="text-sm font-medium" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${p.title}</div>
+          <div class="text-xs text-text-2">${p.year} ${p.session} · ${p.questionCount} questions</div>
+        </div>
+      </div>
+      ${UI.statusChip(p.status)}
+    </div>
+  `).join('');
+
+  document.getElementById('topicsList').innerHTML = subj.topics.map((t) => {
+    const topicAtts = subjectAttempts.flatMap((a) => a.answers.filter((ans) => {
+      const q = Store.question(ans.questionId);
+      return q && q.topicId === t.id;
+    }));
+    const mastery = topicAtts.length ? Math.round((topicAtts.filter((a)=>a.correct).length / topicAtts.length) * 100) : null;
+    const masteryColor = mastery === null ? 'var(--text-3)' : mastery > 70 ? '#047857' : mastery > 50 ? '#b45309' : '#b91c1c';
+    return `
+      <div style="padding:10px 0; border-bottom:1px solid var(--divider);">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-sm font-medium">${t.name}</div>
+          <div class="text-xs" style="color:${masteryColor}; font-weight:500;">${mastery !== null ? mastery + '%' : 'no data'}</div>
+        </div>
+        ${UI.progressBar(mastery || 0)}
+      </div>
+    `;
+  }).join('');
+</script>
+</body>
+</html>

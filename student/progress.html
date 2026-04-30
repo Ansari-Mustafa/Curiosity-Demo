@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Progress · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<main id="app">
+  <div class="page" id="page"></div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({ role: 'student', active: 'progress', breadcrumb: [{ label: 'Home', href: 'dashboard.html' }, { label: 'My Progress' }] });
+
+  const me = Store.student(Store.get().currentUser.student);
+  const myAtts = Store.attemptsForStudent(me.id).slice().sort((a, b) => new Date(a.completedAt) - new Date(b.completedAt));
+  const mastery = Store.studentMastery(me.id);
+  const allSubjects = Store.subjects();
+
+  const overallAvg = myAtts.length ? Math.round(myAtts.reduce((s, a) => s + a.percent, 0) / myAtts.length) : 0;
+  const masteredCount = mastery.filter((m) => m.percent >= 70).length;
+  const totalTopicsAttempted = mastery.length;
+
+  document.getElementById('page').innerHTML = `
+    <h1 class="page-title">My Progress</h1>
+    <p class="page-subtitle">A complete view of where you're strong, where you're growing, and what to focus on next.</p>
+
+    <div class="grid grid-4 gap-4 mb-6">
+      ${UI.statCard({ label: 'Overall average', value: overallAvg + '%', delta: '+5% this term' })}
+      ${UI.statCard({ label: 'Topics mastered', value: masteredCount, delta: 'of ' + totalTopicsAttempted + ' attempted' })}
+      ${UI.statCard({ label: 'Quizzes done', value: myAtts.length, delta: 'this term' })}
+      ${UI.statCard({ label: 'Streak', value: '7 days', delta: 'longest 14d' })}
+    </div>
+
+    <div class="grid gap-6 mb-6" style="grid-template-columns: 2fr 1fr;">
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-1">Mastery trend</div>
+        <div class="text-sm text-text-2 mb-4">Average score across all your subjects, over time</div>
+        <div style="height:240px;"><canvas id="trendChart"></canvas></div>
+      </div>
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-1">By subject</div>
+        <div class="text-sm text-text-2 mb-4">Mastery across topics</div>
+        <div style="height:240px;"><canvas id="subjectChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card p-6 mb-6">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <div class="text-lg font-semibold">Topics to focus on</div>
+          <div class="text-sm text-text-2 mt-1">Sorted by where the AI thinks you'll get the biggest wins</div>
+        </div>
+      </div>
+      <div id="weakList" class="grid grid-2 gap-4"></div>
+    </div>
+
+    <div class="card p-6">
+      <div class="text-lg font-semibold mb-4">Topics you're crushing 💪</div>
+      <div id="strongList" class="grid grid-3 gap-3"></div>
+    </div>
+  `;
+
+  // Trend
+  const labels = myAtts.map((a) => UI.formatDateShort(a.completedAt));
+  const data = myAtts.map((a) => a.percent);
+  if (data.length) {
+    Charts.line(document.getElementById('trendChart'), {
+      labels,
+      datasets: [{ label: 'Score', data }],
+      options: { scales: { y: { suggestedMax: 100, suggestedMin: 0 } } },
+    });
+  }
+
+  // By subject
+  const subjAvgs = allSubjects.map((s) => {
+    const subjAtts = myAtts.filter((a) => {
+      const q = Store.quiz(a.quizId);
+      return q && q.subjectId === s.id;
+    });
+    return subjAtts.length ? Math.round(subjAtts.reduce((sum, a) => sum + a.percent, 0) / subjAtts.length) : 0;
+  });
+  Charts.bar(document.getElementById('subjectChart'), {
+    labels: allSubjects.map((s) => s.name.replace('IGCSE ', '')),
+    datasets: [{ label: 'Avg', data: subjAvgs, backgroundColor: allSubjects.map((s) => Charts.PALETTE[s.color]) }],
+    options: { scales: { y: { suggestedMax: 100 } } },
+  });
+
+  // Weak
+  const sortedWeak = mastery.filter((m) => m.total >= 1).sort((a, b) => a.percent - b.percent);
+  document.getElementById('weakList').innerHTML = (sortedWeak.length ? sortedWeak.slice(0, 6) : []).map((m) => {
+    const t = Store.topic(m.subjectId, m.topicId);
+    const subj = Store.subject(m.subjectId);
+    return `
+      <div class="card p-4" style="background:#fafafa;">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <div class="font-semibold text-sm">${t?.name || 'Topic'}</div>
+            <div class="text-xs text-text-2 mt-1">${subj.name}</div>
+          </div>
+          <span class="chip ${m.percent < 50 ? 'chip-danger' : 'chip-warning'}">${m.percent}%</span>
+        </div>
+        ${UI.progressBar(m.percent)}
+        <div class="flex gap-2 mt-3">
+          <button class="btn btn-primary btn-sm">Practice now</button>
+          <a href="ai-tutor.html?topic=${m.topicId}" class="btn btn-secondary btn-sm">${Nav.icon('sparkles')}<span>Ask tutor</span></a>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Strong
+  const strong = mastery.filter((m) => m.percent >= 75).sort((a, b) => b.percent - a.percent);
+  document.getElementById('strongList').innerHTML = strong.length ? strong.slice(0, 6).map((m) => {
+    const t = Store.topic(m.subjectId, m.topicId);
+    const subj = Store.subject(m.subjectId);
+    return `
+      <div class="card p-3" style="background:#f0fdf4; border-color:#bbf7d0;">
+        <div class="text-sm font-medium">${t?.name || 'Topic'}</div>
+        <div class="text-xs text-text-2 mt-1">${subj.name}</div>
+        <div class="text-sm font-semibold mt-2" style="color:#047857;">${m.percent}%</div>
+      </div>
+    `;
+  }).join('') : '<div class="text-sm text-text-3" style="grid-column: span 3;">Nothing here yet — keep practicing!</div>';
+</script>
+</body>
+</html>

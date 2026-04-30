@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Past Papers · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body>
+<main id="app">
+  <div class="page">
+    <div class="flex items-start justify-between mb-6">
+      <div>
+        <h1 class="page-title">Past Papers</h1>
+        <p class="page-subtitle">Every paper you've uploaded. The AI tags each question by topic and difficulty automatically.</p>
+      </div>
+      <a href="upload-paper.html" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Upload paper</span></a>
+    </div>
+
+    <div class="card mb-4 p-4">
+      <div class="flex items-center gap-3">
+        <div class="relative" style="flex:1;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-3);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input class="input" placeholder="Search papers by title, year…" id="search" style="padding-left:36px;">
+        </div>
+        <select class="select" id="subjectFilter" style="width:200px;">
+          <option value="all">All my subjects</option>
+        </select>
+        <select class="select" id="statusFilter" style="width:160px;">
+          <option value="all">All statuses</option>
+          <option value="extracted">Extracted</option>
+          <option value="extracting">Extracting</option>
+          <option value="queued">Queued</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card overflow-hidden">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Paper</th>
+            <th>Subject</th>
+            <th>Year / Session</th>
+            <th>Questions</th>
+            <th>Uploaded</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({
+    role: 'teacher',
+    active: 'papers',
+    breadcrumb: [{ label: 'Dashboard', href: 'dashboard.html' }, { label: 'Past Papers' }],
+  });
+
+  const me = Store.teacher(Store.get().currentUser.teacher);
+  const mySubjects = me.subjectIds.map((id) => Store.subject(id));
+
+  const subjFilter = document.getElementById('subjectFilter');
+  mySubjects.forEach((s) => {
+    const opt = document.createElement('option');
+    opt.value = s.id; opt.textContent = s.name;
+    subjFilter.appendChild(opt);
+  });
+
+  function render() {
+    const search = document.getElementById('search').value.toLowerCase();
+    const subjId = subjFilter.value;
+    const status = document.getElementById('statusFilter').value;
+    const allMyPapers = mySubjects.flatMap((s) => Store.papersForSubject(s.id));
+    const rows = allMyPapers
+      .filter((p) => (subjId === 'all' || p.subjectId === subjId))
+      .filter((p) => (status === 'all' || p.status === status))
+      .filter((p) => p.title.toLowerCase().includes(search) || String(p.year).includes(search))
+      .sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
+    document.getElementById('rows').innerHTML = rows.length ? rows.map((p) => {
+      const subj = Store.subject(p.subjectId);
+      return `
+        <tr>
+          <td>
+            <div class="flex items-center gap-3">
+              <div style="width:32px; height:32px; border-radius:6px; background:#f5f5f5; display:flex; align-items:center; justify-content:center;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#525252" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              </div>
+              <div class="font-medium text-sm">${p.title}</div>
+            </div>
+          </td>
+          <td>${UI.chipForSubject(subj)}</td>
+          <td><span class="text-sm text-text-2">${p.year} · ${p.session}</span></td>
+          <td><span class="text-sm">${p.questionCount || '—'}</span></td>
+          <td><span class="text-sm text-text-2">${UI.formatTimeAgo(p.uploadedAt)}</span></td>
+          <td>${UI.statusChip(p.status)}</td>
+          <td><button class="btn btn-ghost btn-sm">View</button></td>
+        </tr>
+      `;
+    }).join('') : `<tr><td colspan="7">${UI.emptyState({ icon: 'file', title: 'No papers found', body: 'Try clearing the filters or uploading a new paper.' })}</td></tr>`;
+  }
+
+  ['search', 'subjectFilter', 'statusFilter'].forEach((id) => document.getElementById(id).addEventListener('input', render));
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scan Physical Quiz · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body>
+<main id="app">
+  <div class="page" style="max-width:980px;">
+    <h1 class="page-title">Scan Physical Quiz</h1>
+    <p class="page-subtitle">Snap or upload photos of completed paper quizzes. The AI identifies the student, OCRs every answer, and grades against the marking scheme.</p>
+
+    <div class="card p-6 mb-6">
+      <div class="grid gap-4" style="grid-template-columns: 1fr 1fr;">
+        <div>
+          <label class="input-label">Match against quiz</label>
+          <select class="select" id="quizSel"></select>
+        </div>
+        <div>
+          <label class="input-label">Class</label>
+          <select class="select" id="classSel"></select>
+        </div>
+      </div>
+
+      <div class="dropzone mt-4" id="drop">
+        <div class="dropzone-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="48" height="48"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        </div>
+        <div class="font-medium mb-1">Drop photos / scans here, or click to browse</div>
+        <div class="text-xs text-text-2">Up to 30 images at once · JPG, PNG, HEIC, PDF · One quiz attempt per upload batch</div>
+      </div>
+
+      <div id="thumbnails" class="grid grid-4 gap-3 mt-4 hidden"></div>
+
+      <div class="flex justify-end gap-2 mt-6">
+        <a href="dashboard.html" class="btn btn-secondary">Cancel</a>
+        <button class="btn btn-primary" id="processBtn" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg><span>Run OCR &amp; grade</span></button>
+      </div>
+    </div>
+
+    <div id="processingPanel" class="hidden">
+      <div class="card p-6 mb-6">
+        <div class="flex items-center gap-3 mb-4" id="ocrHeader">
+          <div style="width:36px; height:36px; border-radius:8px; background:var(--amber-tint); color:#b45309; display:flex; align-items:center; justify-content:center;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" class="spin"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/></svg>
+          </div>
+          <div>
+            <div class="text-lg font-semibold" id="ocrStatus">Running OCR…</div>
+            <div class="text-sm text-text-2" id="ocrDetail">Reading handwriting and matching to question structure</div>
+          </div>
+        </div>
+        <div class="progress-bar mb-3"><div id="ocrFill" style="width:0%; background: var(--amber);"></div></div>
+        <div id="ocrLog"></div>
+      </div>
+
+      <div class="card p-6 hidden" id="resultsCard">
+        <div class="flex items-center justify-between mb-4">
+          <div class="text-lg font-semibold">Grading preview</div>
+          <div class="flex gap-2">
+            <button class="btn btn-secondary btn-sm">Edit answers</button>
+            <button class="btn btn-primary btn-sm" id="saveBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg><span>Save attempt</span></button>
+          </div>
+        </div>
+        <div id="grading"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({
+    role: 'teacher',
+    active: 'scan-quiz',
+    breadcrumb: [{ label: 'Dashboard', href: 'dashboard.html' }, { label: 'Scan Physical Quiz' }],
+  });
+
+  const me = Store.teacher(Store.get().currentUser.teacher);
+  const myClasses = me.classIds.map((id) => Store.class(id));
+  const myQuizzes = Store.quizzes().filter((q) => me.subjectIds.includes(q.subjectId));
+
+  const quizSel = document.getElementById('quizSel');
+  myQuizzes.forEach((qz) => {
+    const opt = document.createElement('option');
+    opt.value = qz.id;
+    const subj = Store.subject(qz.subjectId);
+    opt.textContent = `${qz.title} — ${subj.name}`;
+    quizSel.appendChild(opt);
+  });
+
+  const classSel = document.getElementById('classSel');
+  myClasses.forEach((c) => {
+    const opt = document.createElement('option');
+    opt.value = c.id; opt.textContent = c.name;
+    classSel.appendChild(opt);
+  });
+
+  let scannedFiles = [];
+  const drop = document.getElementById('drop');
+  const thumbs = document.getElementById('thumbnails');
+  const processBtn = document.getElementById('processBtn');
+
+  drop.addEventListener('click', () => {
+    // Simulate adding files
+    scannedFiles = [
+      { name: 'page-1.jpg', label: 'Page 1' },
+      { name: 'page-2.jpg', label: 'Page 2' },
+    ];
+    renderThumbs();
+  });
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragover'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('dragover'); drop.click(); });
+
+  function renderThumbs() {
+    if (!scannedFiles.length) return;
+    thumbs.classList.remove('hidden');
+    thumbs.innerHTML = scannedFiles.map((f) => `
+      <div class="card p-3" style="text-align:center;">
+        <div style="height:120px; background:linear-gradient(135deg, #f5f5f5 25%, #ebebeb 25%, #ebebeb 50%, #f5f5f5 50%, #f5f5f5 75%, #ebebeb 75%); background-size: 12px 12px; border-radius:8px; display:flex; align-items:center; justify-content:center; margin-bottom:8px; color:var(--text-3); position:relative;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="32" height="32"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>
+        </div>
+        <div class="text-xs font-medium">${f.label}</div>
+        <div class="text-xs text-text-3">${f.name}</div>
+      </div>
+    `).join('');
+    processBtn.disabled = false;
+  }
+
+  // Processing simulator
+  processBtn.addEventListener('click', () => {
+    const quiz = Store.quiz(quizSel.value);
+    const cls = Store.class(classSel.value);
+    if (!quiz) { UI.toast('Select a quiz to grade against', 'error'); return; }
+    document.getElementById('processingPanel').classList.remove('hidden');
+    document.getElementById('processingPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    const fill = document.getElementById('ocrFill');
+    const log = document.getElementById('ocrLog');
+    log.innerHTML = '';
+
+    const steps = [
+      { msg: 'Loaded 2 image scans', icon: 'check' },
+      { msg: 'Detected handwritten name in header: <strong>Hassan Ali</strong>', icon: 'check' },
+      { msg: `Matched to student in ${cls.name} (98% confidence)`, icon: 'check' },
+      { msg: `Identified ${quiz.questionIds.length} question regions`, icon: 'check' },
+      { msg: 'Running OCR on handwritten answers…', icon: 'spin' },
+      { msg: 'Cross-checking against marking scheme…', icon: 'spin' },
+      { msg: 'Grading complete', icon: 'check' },
+    ];
+    let i = 0;
+    function tick() {
+      if (i >= steps.length) { showResults(quiz, cls); return; }
+      const step = steps[i];
+      const iconHtml = step.icon === 'check'
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" class="spin"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
+      log.insertAdjacentHTML('beforeend', `<div class="flex items-center gap-2 text-sm mb-2" style="color:var(--text-2);">${iconHtml}<span>${step.msg}</span></div>`);
+      i++;
+      fill.style.width = Math.round((i / steps.length) * 100) + '%';
+      log.scrollTop = log.scrollHeight;
+      setTimeout(tick, 600 + Math.random() * 400);
+    }
+    setTimeout(tick, 500);
+  });
+
+  function showResults(quiz, cls) {
+    document.getElementById('ocrStatus').textContent = 'OCR & grading complete';
+    document.getElementById('ocrDetail').textContent = 'Review the extracted answers below before saving.';
+    document.getElementById('ocrHeader').querySelector('div[style]').style.background = 'var(--emerald-tint)';
+    document.getElementById('ocrHeader').querySelector('div[style]').style.color = '#047857';
+    document.getElementById('ocrHeader').querySelector('div[style]').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><polyline points="20 6 9 17 4 12"/></svg>';
+
+    const card = document.getElementById('resultsCard');
+    card.classList.remove('hidden');
+
+    const student = Store.studentsInClass(cls.id)[0]; // mock detected
+    const ocrAnswers = quiz.questionIds.map((qid, idx) => {
+      const q = Store.question(qid);
+      const correct = idx % 3 !== 1; // mock: ~2/3 correct
+      return {
+        questionId: qid,
+        question: q,
+        givenAnswer: correct ? q.answer : (q.choices ? q.choices[(q.choices.indexOf(q.answer) + 1) % q.choices.length] : 'incorrect'),
+        correct,
+        confidence: 88 + Math.floor(Math.random() * 12),
+      };
+    });
+    const score = ocrAnswers.filter((a) => a.correct).length;
+    const total = ocrAnswers.length;
+
+    document.getElementById('grading').innerHTML = `
+      <div class="flex items-center justify-between mb-5 p-4 card" style="background: #fafafa;">
+        <div class="flex items-center gap-3">
+          ${UI.avatar(student, 44)}
+          <div>
+            <div class="font-semibold">${student.name}</div>
+            <div class="text-xs text-text-2">${cls.name} · Detected with 98% confidence</div>
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="text-2xl font-semibold">${score}/${total}</div>
+          <div class="text-xs text-text-2">${Math.round(score/total*100)}% — ${score >= total * 0.7 ? 'Pass' : 'Needs review'}</div>
+        </div>
+      </div>
+
+      <div class="text-sm font-semibold mb-3">Per-question results</div>
+      ${ocrAnswers.map((a, i) => `
+        <div class="card p-4 mb-3">
+          <div class="flex items-start justify-between mb-2">
+            <div class="text-xs text-text-2">Q${i + 1} · OCR confidence ${a.confidence}%</div>
+            ${a.correct
+              ? '<span class="chip chip-success">✓ Correct</span>'
+              : '<span class="chip chip-danger">✗ Incorrect</span>'}
+          </div>
+          <div class="text-sm mb-2">${a.question.text}</div>
+          <div class="grid grid-2 gap-3 text-sm">
+            <div class="card p-3" style="background:#fafafa;">
+              <div class="text-xs text-text-2 mb-1">Student wrote</div>
+              <div style="font-family:'JetBrains Mono', monospace; font-size:13px;">${a.givenAnswer}</div>
+            </div>
+            <div class="card p-3" style="background:${a.correct ? 'var(--emerald-tint)' : 'var(--accent-tint)'};">
+              <div class="text-xs text-text-2 mb-1">Correct answer</div>
+              <div style="font-family:'JetBrains Mono', monospace; font-size:13px;">${a.question.answer}</div>
+            </div>
+          </div>
+        </div>
+      `).join('')}
+    `;
+
+    document.getElementById('saveBtn').addEventListener('click', () => {
+      Store.addAttempt({
+        id: Store.newId('att'),
+        quizId: quiz.id,
+        studentId: student.id,
+        answers: ocrAnswers.map((a) => ({ questionId: a.questionId, given: a.givenAnswer, correct: a.correct })),
+        score, total, percent: Math.round(score/total*100),
+        completedAt: new Date().toISOString(),
+        durationSec: 600,
+        source: 'scan',
+      });
+      UI.toast(`Attempt saved for ${student.name}`, 'success');
+      setTimeout(() => location.href = 'dashboard.html', 1200);
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Curiosity — Adaptive Learning Platform</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/app.css">
+<style>
+  body { background: #fafafa; }
+  .landing-wrap { min-height: 100vh; display: flex; flex-direction: column; }
+  .landing-header { padding: 24px 40px; display: flex; justify-content: space-between; align-items: center; }
+  .landing-main { flex: 1; max-width: 1080px; margin: 0 auto; padding: 48px 40px 80px; width: 100%; }
+  .landing-hero { text-align: center; margin-bottom: 56px; }
+  .landing-eyebrow { display: inline-block; padding: 6px 12px; background: var(--accent-tint); color: var(--accent); border-radius: 999px; font-size: 12px; font-weight: 500; margin-bottom: 16px; letter-spacing: 0.02em; }
+  .landing-title { font-size: 44px; font-weight: 600; letter-spacing: -0.025em; color: var(--text); margin: 0 0 16px; line-height: 1.1; }
+  .landing-subtitle { font-size: 17px; color: var(--text-2); max-width: 580px; margin: 0 auto; line-height: 1.55; }
+  .role-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .role-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 28px; cursor: pointer; transition: all 200ms ease; text-decoration: none; color: inherit; display: flex; flex-direction: column; min-height: 280px; }
+  .role-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 12px 32px -12px rgba(79, 70, 229, 0.18); }
+  .role-card .role-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; margin-bottom: 20px; }
+  .role-card .role-icon svg { width: 24px; height: 24px; }
+  .role-card .role-name { font-size: 20px; font-weight: 600; color: var(--text); margin-bottom: 6px; letter-spacing: -0.01em; }
+  .role-card .role-desc { font-size: 14px; color: var(--text-2); line-height: 1.55; margin-bottom: 20px; flex: 1; }
+  .role-card .role-features { font-size: 13px; color: var(--text-2); }
+  .role-card .role-features li { padding: 3px 0; display: flex; align-items: center; gap: 8px; list-style: none; }
+  .role-card .role-features li::before { content: '·'; color: var(--accent); font-weight: 700; }
+  .role-card .role-cta { margin-top: 20px; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--accent); font-weight: 500; }
+  .role-card.indigo .role-icon { background: var(--accent-tint); color: var(--accent); }
+  .role-card.emerald .role-icon { background: var(--emerald-tint); color: var(--emerald); }
+  .role-card.amber .role-icon { background: var(--amber-tint); color: #b45309; }
+  .landing-footer { text-align: center; padding: 24px; color: var(--text-3); font-size: 13px; }
+  .reset-link { background: none; border: none; color: var(--text-3); font-size: 12px; cursor: pointer; text-decoration: underline; padding: 0; }
+  .reset-link:hover { color: var(--text-2); }
+</style>
+</head>
+<body>
+<div class="landing-wrap">
+  <header class="landing-header">
+    <div class="flex items-center gap-3">
+      <div style="width:32px; height:32px; border-radius:8px; background:#171717; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:14px;">CIA</div>
+      <div>
+        <div style="font-weight:600; font-size:14px;">Curiosity</div>
+        <div style="font-size:11px; color:var(--text-3);" id="schoolName">Cambridge International Academy</div>
+      </div>
+    </div>
+    <button class="reset-link" id="resetBtn">Reset demo data</button>
+  </header>
+
+  <main class="landing-main">
+    <div class="landing-hero">
+      <div class="landing-eyebrow">DEMO PROTOTYPE</div>
+      <h1 class="landing-title">Choose how you'd like to explore.</h1>
+      <p class="landing-subtitle">Three role-based experiences, one adaptive learning engine. Each view uses live demo data so you can click around like the real product.</p>
+    </div>
+
+    <div class="role-grid">
+      <a href="student/dashboard.html" class="role-card indigo" data-role="student">
+        <div class="role-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <div class="role-name">Student</div>
+        <div class="role-desc">Take adaptive quizzes, see your weak topics, and ask the AI tutor anything you got wrong.</div>
+        <ul class="role-features">
+          <li>Personalized practice from real past papers</li>
+          <li>Per-topic mastery tracking</li>
+          <li>One-tap "explain why I got this wrong"</li>
+          <li>Homework, results, streaks</li>
+        </ul>
+        <div class="role-cta">Enter as student
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="9 18 15 12 9 6"/></svg>
+        </div>
+      </a>
+
+      <a href="teacher/dashboard.html" class="role-card emerald" data-role="teacher">
+        <div class="role-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+        <div class="role-name">Teacher</div>
+        <div class="role-desc">Upload past papers, generate adaptive quizzes, scan handwritten work, and see exactly where every student is stuck.</div>
+        <ul class="role-features">
+          <li>AI question extraction from PDFs</li>
+          <li>Topic-level diagnostic dashboards</li>
+          <li>OCR scanning of physical quizzes</li>
+          <li>Quiz & homework generator</li>
+        </ul>
+        <div class="role-cta">Enter as teacher
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="9 18 15 12 9 6"/></svg>
+        </div>
+      </a>
+
+      <a href="admin/dashboard.html" class="role-card amber" data-role="admin">
+        <div class="role-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        </div>
+        <div class="role-name">Administrator</div>
+        <div class="role-desc">School-wide analytics. Compare teachers, monitor syllabus coverage, onboard staff, and ask the AI for instant insights.</div>
+        <ul class="role-features">
+          <li>Power BI-style analytics dashboards</li>
+          <li>Teacher performance comparison</li>
+          <li>Onboard & assign staff to subjects</li>
+          <li>AI assistant for ad-hoc questions</li>
+        </ul>
+        <div class="role-cta">Enter as administrator
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="9 18 15 12 9 6"/></svg>
+        </div>
+      </a>
+    </div>
+  </main>
+
+  <footer class="landing-footer">
+    Mockup demo · All data is illustrative · Built for client preview
+  </footer>
+</div>
+
+<script src="assets/js/seed.js"></script>
+<script src="assets/js/store.js"></script>
+<script>
+  document.querySelectorAll('.role-card').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      const role = card.getAttribute('data-role');
+      Store.setRole(role);
+    });
+  });
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    if (confirm('Reset all demo data back to the original seed? Any quizzes you created or attempts you logged will be erased.')) {
+      Store.reset();
+      Store.clearRole();
+      location.reload();
+    }
+  });
+  document.getElementById('schoolName').textContent = Store.get().school.name;
+</script>
+</body>
+</html>

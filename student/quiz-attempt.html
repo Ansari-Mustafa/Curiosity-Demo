@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body>
+<main id="app">
+  <div class="page" id="page" style="max-width:1100px;"></div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const quizId = params.get('id');
+  const qz = Store.quiz(quizId);
+  const me = Store.student(Store.get().currentUser.student);
+
+  Nav.render({
+    role: 'student',
+    active: 'quizzes',
+    breadcrumb: [
+      { label: 'Home', href: 'dashboard.html' },
+      { label: 'Quizzes', href: 'quizzes.html' },
+      { label: qz ? qz.title : 'Quiz' },
+    ],
+  });
+
+  if (!qz) {
+    document.getElementById('page').innerHTML = UI.emptyState({ icon: 'x', title: 'Quiz not found', body: 'It may have been removed.', action: { href: 'quizzes.html', label: 'Back to quizzes' } });
+    throw new Error('not found');
+  }
+
+  const subj = Store.subject(qz.subjectId);
+  const questions = qz.questionIds.map((qid) => Store.question(qid)).filter(Boolean);
+  const answers = new Array(questions.length).fill(null);
+  let current = 0;
+  let timeStart = Date.now();
+
+  document.getElementById('page').innerHTML = `
+    <div class="flex items-center justify-between mb-6">
+      <div class="flex items-center gap-3">
+        <div class="avatar ${subj.color}" style="width:40px; height:40px; border-radius:10px; font-size:13px;">${subj.code}</div>
+        <div>
+          <h1 class="page-title" style="margin-bottom:0;">${qz.title}</h1>
+          <div class="text-sm text-text-2 mt-1">${subj.name} · ${questions.length} questions · ${UI.relativeDueDate(qz.dueDate)}</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="card p-3" style="background:#fafafa;">
+          <div class="flex items-center gap-2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="color:var(--text-2);"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span class="font-medium text-sm" id="timer">00:00</span>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="saveExitBtn">Save & exit</button>
+      </div>
+    </div>
+
+    <div class="grid gap-6" style="grid-template-columns: 1fr 240px;">
+      <div class="card p-6" id="qPanel"></div>
+      <div>
+        <div class="card p-5 mb-4">
+          <div class="text-sm font-semibold mb-3">Questions</div>
+          <div class="q-nav" id="navGrid"></div>
+          <div class="grid grid-3 gap-2 text-xs text-text-2 mt-4">
+            <div class="flex items-center gap-1"><div style="width:10px; height:10px; background:#f5f5f5; border:1px solid var(--border); border-radius:3px;"></div>Empty</div>
+            <div class="flex items-center gap-1"><div style="width:10px; height:10px; background:var(--accent-tint); border:1px solid var(--accent-soft); border-radius:3px;"></div>Done</div>
+            <div class="flex items-center gap-1"><div style="width:10px; height:10px; background:var(--accent); border-radius:3px;"></div>Now</div>
+          </div>
+        </div>
+        <button class="btn btn-primary w-full" id="submitBtn" style="justify-content:center;">Submit quiz</button>
+      </div>
+    </div>
+  `;
+
+  function renderNav() {
+    document.getElementById('navGrid').innerHTML = questions.map((_, i) => {
+      const cls = i === current ? 'q-nav-btn current' : (answers[i] !== null ? 'q-nav-btn answered' : 'q-nav-btn');
+      return `<button class="${cls}" data-i="${i}">${i + 1}</button>`;
+    }).join('');
+    document.querySelectorAll('.q-nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => { current = parseInt(btn.getAttribute('data-i'), 10); renderQuestion(); renderNav(); });
+    });
+  }
+
+  function renderQuestion() {
+    const q = questions[current];
+    const answered = answers[current];
+    let body = '';
+    if (q.type === 'mcq') {
+      body = `
+        <div class="grid gap-3">
+          ${q.choices.map((c, i) => `
+            <label class="flex items-center gap-3 cursor-pointer" style="padding:14px 16px; border:1px solid ${answered === c ? 'var(--accent)' : 'var(--border)'}; border-radius:10px; background:${answered === c ? 'var(--accent-tint)' : '#fff'};">
+              <div style="width:22px; height:22px; border-radius:50%; border:1.5px solid ${answered === c ? 'var(--accent)' : 'var(--border-strong)'}; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                ${answered === c ? '<div style="width:10px; height:10px; border-radius:50%; background:var(--accent);"></div>' : ''}
+              </div>
+              <input type="radio" name="answer" value="${c}" ${answered === c ? 'checked' : ''} style="display:none;">
+              <span class="text-sm">${c}</span>
+            </label>
+          `).join('')}
+        </div>
+      `;
+    } else if (q.type === 'numeric') {
+      body = `
+        <div class="flex items-center gap-3">
+          <input type="text" class="input" id="numAns" placeholder="Your answer…" value="${answered || ''}" style="max-width:240px;">
+          ${q.unit ? `<span class="text-text-2">${q.unit}</span>` : ''}
+        </div>
+      `;
+    } else {
+      body = `<textarea class="textarea" id="textAns" placeholder="Type your answer…" rows="4">${answered || ''}</textarea>`;
+    }
+
+    document.getElementById('qPanel').innerHTML = `
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold text-text-2">QUESTION ${current + 1} OF ${questions.length}</span>
+          <span class="chip chip-${subj.color}">${subj.topics.find((t) => t.id === q.topicId)?.name || ''}</span>
+          <span class="chip chip-neutral">D${q.difficulty}</span>
+        </div>
+        <div class="text-xs text-text-2">${q.type === 'mcq' ? 'Pick one' : q.type === 'numeric' ? 'Enter number' : 'Short answer'}</div>
+      </div>
+      <div class="text-base mb-6" style="line-height:1.65;">${q.text}</div>
+      ${body}
+      <div class="flex items-center justify-between mt-8 pt-5" style="border-top:1px solid var(--divider);">
+        <button class="btn btn-ghost" id="prevBtn" ${current === 0 ? 'disabled' : ''}>← Previous</button>
+        <button class="btn btn-primary" id="nextBtn">${current === questions.length - 1 ? 'Review answers' : 'Next →'}</button>
+      </div>
+    `;
+
+    // Bind inputs
+    if (q.type === 'mcq') {
+      document.querySelectorAll('input[name=answer]').forEach((inp) => {
+        inp.addEventListener('change', (e) => { answers[current] = e.target.value; renderQuestion(); renderNav(); });
+      });
+      document.querySelectorAll('label').forEach((lbl) => {
+        lbl.addEventListener('click', () => {
+          const inp = lbl.querySelector('input');
+          if (inp) { answers[current] = inp.value; renderQuestion(); renderNav(); }
+        });
+      });
+    } else if (q.type === 'numeric') {
+      document.getElementById('numAns').addEventListener('input', (e) => { answers[current] = e.target.value; renderNav(); });
+    } else {
+      document.getElementById('textAns').addEventListener('input', (e) => { answers[current] = e.target.value; renderNav(); });
+    }
+
+    document.getElementById('prevBtn').addEventListener('click', () => { if (current > 0) { current--; renderQuestion(); renderNav(); } });
+    document.getElementById('nextBtn').addEventListener('click', () => {
+      if (current < questions.length - 1) { current++; renderQuestion(); renderNav(); }
+      else { showSubmitConfirm(); }
+    });
+  }
+
+  function showSubmitConfirm() {
+    const answered = answers.filter((a) => a !== null && a !== '').length;
+    UI.modal({
+      title: 'Ready to submit?',
+      body: `
+        <div class="text-sm mb-3">You've answered <strong>${answered} of ${questions.length}</strong> questions.</div>
+        ${answered < questions.length ? `<div class="text-sm text-rose mb-2">⚠ ${questions.length - answered} unanswered will be marked wrong.</div>` : ''}
+        <div class="text-sm text-text-2">Once submitted, you'll see your score and per-question feedback. You can ask the AI tutor about any wrong answers.</div>
+      `,
+      actions: [
+        { label: 'Keep editing', variant: 'secondary' },
+        { label: 'Submit quiz', variant: 'primary', onClick: () => { submitQuiz(); return true; } },
+      ],
+    });
+  }
+
+  function submitQuiz() {
+    const grade = questions.map((q, i) => {
+      const given = answers[i];
+      const correct = (given !== null && given !== '' && String(given).trim().toLowerCase() === String(q.answer).trim().toLowerCase());
+      return { questionId: q.id, given: given || '', correct };
+    });
+    const score = grade.filter((g) => g.correct).length;
+    const att = {
+      id: Store.newId('att'),
+      quizId: qz.id,
+      studentId: me.id,
+      answers: grade,
+      score, total: questions.length,
+      percent: Math.round((score / questions.length) * 100),
+      completedAt: new Date().toISOString(),
+      durationSec: Math.floor((Date.now() - timeStart) / 1000),
+    };
+    Store.addAttempt(att);
+    location.href = `quiz-result.html?id=${att.id}`;
+  }
+
+  document.getElementById('submitBtn').addEventListener('click', showSubmitConfirm);
+  document.getElementById('saveExitBtn').addEventListener('click', () => { location.href = 'quizzes.html'; });
+
+  renderNav();
+  renderQuestion();
+
+  // Timer
+  setInterval(() => {
+    const sec = Math.floor((Date.now() - timeStart) / 1000);
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    document.getElementById('timer').textContent = `${m}:${s}`;
+  }, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<main id="app">
+  <div class="page">
+    <div id="hero"></div>
+
+    <div id="alerts" class="mb-6"></div>
+
+    <div class="grid grid-4 gap-4 mb-6" id="stats"></div>
+
+    <div class="grid gap-6 mb-6" style="grid-template-columns: 2fr 1fr;">
+      <div class="card p-6">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <div class="text-lg font-semibold">School-wide performance</div>
+            <div class="text-sm text-text-2 mt-1">Average quiz score across all subjects, last 30 days</div>
+          </div>
+        </div>
+        <div style="height:260px;"><canvas id="trendChart"></canvas></div>
+      </div>
+
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-1">Syllabus coverage</div>
+        <div class="text-sm text-text-2 mb-4">Across all subjects</div>
+        <div style="height:260px;"><canvas id="coverageChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid gap-6 mb-6" style="grid-template-columns: 1fr 1fr;">
+      <div class="card p-6">
+        <div class="flex items-center justify-between mb-4">
+          <div class="text-lg font-semibold">Teachers — quick view</div>
+          <a href="teachers.html" class="text-sm text-accent" style="text-decoration:none; font-weight:500;">All teachers →</a>
+        </div>
+        <div id="teachersList"></div>
+      </div>
+
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-1">Performance by class</div>
+        <div class="text-sm text-text-2 mb-4">Average score · this term</div>
+        <div style="height:280px;"><canvas id="classChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card p-6">
+      <div class="flex items-center justify-between mb-4">
+        <div class="text-lg font-semibold">Subject performance breakdown</div>
+        <a href="analytics.html" class="text-sm text-accent" style="text-decoration:none; font-weight:500;">Deep analytics →</a>
+      </div>
+      <div style="height:300px;"><canvas id="subjectChart"></canvas></div>
+    </div>
+  </div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({ role: 'admin', active: 'dashboard', breadcrumb: [{ label: 'Dashboard' }] });
+
+  const me = Store.admin(Store.get().currentUser.admin);
+  const school = Store.get().school;
+  const teachers = Store.teachers();
+  const students = Store.students();
+  const classes = Store.classes();
+  const subjects = Store.subjects();
+  const allAtts = Store.attempts();
+
+  document.getElementById('hero').innerHTML = `
+    <div class="flex items-start justify-between mb-6">
+      <div>
+        <h1 class="page-title">Dashboard</h1>
+        <p class="page-subtitle">${school.name} · ${students.length} students · ${teachers.length} teachers · ${classes.length} classes</p>
+      </div>
+      <div class="flex gap-2">
+        <a href="onboard-teacher.html" class="btn btn-primary btn-sm">${Nav.icon('plus')}<span>Onboard teacher</span></a>
+        <a href="ai-insights.html" class="btn btn-secondary btn-sm">${Nav.icon('sparkles')}<span>Ask AI</span></a>
+      </div>
+    </div>
+  `;
+
+  const adminAlerts = Store.alertsForRole('admin');
+  if (adminAlerts.length) {
+    document.getElementById('alerts').innerHTML = `
+      <div class="card p-5" style="border-color: #fde68a; background: #fffbeb;">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <div class="font-semibold" style="color:#b45309;">${adminAlerts.length} school-wide alerts</div>
+          </div>
+          <span class="text-xs text-text-2">From the last 7 days</span>
+        </div>
+        <div class="flex flex-col gap-2">
+          ${adminAlerts.map((a) => `
+            <div class="flex items-start gap-3 p-3" style="background:#fff; border-radius:10px; border:1px solid #fde68a;">
+              ${UI.severityChip(a.severity)}
+              <div class="flex-1 text-sm">${a.message}</div>
+              <button class="btn btn-secondary btn-sm">Investigate</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  const schoolAvg = Store.schoolAverage();
+  const totalQuizzes = Store.quizzes().length;
+  const avgCoverage = Math.round(subjects.reduce((s, sub) => s + Store.syllabusCoverage(sub.id), 0) / subjects.length);
+  document.getElementById('stats').innerHTML = `
+    ${UI.statCard({ label: 'Students', value: students.length, delta: '+8 this term' })}
+    ${UI.statCard({ label: 'School avg score', value: schoolAvg + '%', delta: '+3% vs last term' })}
+    ${UI.statCard({ label: 'Quizzes assigned', value: totalQuizzes, delta: 'across all classes' })}
+    ${UI.statCard({ label: 'Syllabus coverage', value: avgCoverage + '%', delta: 'all subjects average' })}
+  `;
+
+  // Trend chart
+  const days = 30;
+  const labels = Array.from({ length: days }, (_, i) => {
+    const d = new Date(Date.now() - (days - 1 - i) * 86400000);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  });
+  const trendData = labels.map((_, i) => {
+    // synthesize a smooth trend line
+    return 65 + 8 * Math.sin(i / 4) + i * 0.25;
+  });
+  Charts.line(document.getElementById('trendChart'), {
+    labels,
+    datasets: [{ label: 'School avg', data: trendData.map((v) => Math.round(v)) }],
+    options: { scales: { y: { suggestedMax: 100, suggestedMin: 40 } } },
+  });
+
+  // Coverage doughnut
+  Charts.doughnut(document.getElementById('coverageChart'), {
+    labels: subjects.map((s) => s.name.replace('IGCSE ', '')),
+    data: subjects.map((s) => Store.syllabusCoverage(s.id)),
+    colors: subjects.map((s) => Charts.PALETTE[s.color]),
+  });
+
+  // Teachers list
+  document.getElementById('teachersList').innerHTML = teachers.slice(0, 5).map((t) => {
+    const avg = Store.teacherClassAverage(t.id);
+    const subj = Store.subject(t.subjectIds[0]);
+    return `
+      <a href="teacher-detail.html?id=${t.id}" class="flex items-center justify-between" style="padding:12px 0; border-bottom:1px solid var(--divider); text-decoration:none; color:inherit;">
+        <div class="flex items-center gap-3">
+          ${UI.avatar(t, 36)}
+          <div>
+            <div class="text-sm font-medium">${t.name}</div>
+            <div class="text-xs text-text-2">${subj?.name || ''} · ${t.classIds.length} classes</div>
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="font-semibold text-sm" style="color:${avg >= 70 ? '#047857' : avg >= 60 ? '#b45309' : '#b91c1c'};">${avg}%</div>
+          <div class="text-xs text-text-2">avg</div>
+        </div>
+      </a>
+    `;
+  }).join('');
+
+  // Class chart
+  const classAvgs = classes.map((c) => {
+    const cAtts = Store.attemptsForClass(c.id);
+    return cAtts.length ? Math.round(cAtts.reduce((s, a) => s + a.percent, 0) / cAtts.length) : 0;
+  });
+  Charts.bar(document.getElementById('classChart'), {
+    labels: classes.map((c) => c.name),
+    datasets: [{ label: 'Avg', data: classAvgs }],
+    options: { scales: { y: { suggestedMax: 100 } } },
+  });
+
+  // Subject chart
+  Charts.bar(document.getElementById('subjectChart'), {
+    labels: subjects.map((s) => s.name.replace('IGCSE ', '')),
+    datasets: classes.map((cls, i) => ({
+      label: cls.name,
+      data: subjects.map((subj) => {
+        const studentIds = Store.studentsInClass(cls.id).map((s) => s.id);
+        const subjAtts = allAtts.filter((a) => {
+          const q = Store.quiz(a.quizId);
+          return q && q.subjectId === subj.id && studentIds.includes(a.studentId);
+        });
+        return subjAtts.length ? Math.round(subjAtts.reduce((s, a) => s + a.percent, 0) / subjAtts.length) : 0;
+      }),
+      backgroundColor: ['#4f46e5', '#10b981', '#f59e0b', '#f43f5e', '#0ea5e9'][i],
+    })),
+    options: { scales: { y: { suggestedMax: 100, stacked: false }, x: { stacked: false } } },
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teachers · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body>
+<main id="app">
+  <div class="page">
+    <div class="flex items-start justify-between mb-6">
+      <div>
+        <h1 class="page-title">Teachers</h1>
+        <p class="page-subtitle">Compare performance across teachers, by subject. The cohort average gives you a fair comparison baseline.</p>
+      </div>
+      <a href="onboard-teacher.html" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Onboard teacher</span></a>
+    </div>
+
+    <div class="card mb-4 p-4">
+      <div class="flex items-center gap-3">
+        <div class="relative" style="flex:1;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-3);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input class="input" placeholder="Search teachers…" id="search" style="padding-left:36px;">
+        </div>
+        <select class="select" id="subjFilter" style="width:200px;">
+          <option value="all">All subjects</option>
+        </select>
+        <select class="select" id="sortBy" style="width:200px;">
+          <option value="performance">Sort: Performance</option>
+          <option value="experience">Sort: Experience</option>
+          <option value="name">Sort: Name</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card overflow-hidden">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Teacher</th>
+            <th>Subject(s)</th>
+            <th>Classes</th>
+            <th>Class avg</th>
+            <th>Vs cohort</th>
+            <th>Experience</th>
+            <th>Joined</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({ role: 'admin', active: 'teachers', breadcrumb: [{ label: 'Dashboard', href: 'dashboard.html' }, { label: 'Teachers' }] });
+
+  const teachers = Store.teachers();
+  const subjects = Store.subjects();
+  const subjFilter = document.getElementById('subjFilter');
+  subjects.forEach((s) => {
+    const opt = document.createElement('option'); opt.value = s.id; opt.textContent = s.name;
+    subjFilter.appendChild(opt);
+  });
+
+  // For each subject, compute cohort average across teachers teaching it
+  function cohortAvg(subjectId) {
+    const subjTeachers = teachers.filter((t) => t.subjectIds.includes(subjectId));
+    const avgs = subjTeachers.map((t) => Store.teacherClassAverage(t.id)).filter((a) => a > 0);
+    return avgs.length ? Math.round(avgs.reduce((s, a) => s + a, 0) / avgs.length) : 0;
+  }
+
+  function render() {
+    const search = document.getElementById('search').value.toLowerCase();
+    const subjId = subjFilter.value;
+    const sortBy = document.getElementById('sortBy').value;
+
+    let rows = teachers
+      .filter((t) => subjId === 'all' || t.subjectIds.includes(subjId))
+      .filter((t) => t.name.toLowerCase().includes(search));
+
+    if (sortBy === 'performance') rows.sort((a, b) => Store.teacherClassAverage(b.id) - Store.teacherClassAverage(a.id));
+    else if (sortBy === 'experience') rows.sort((a, b) => b.yearsExperience - a.yearsExperience);
+    else rows.sort((a, b) => a.name.localeCompare(b.name));
+
+    document.getElementById('rows').innerHTML = rows.length ? rows.map((t) => {
+      const avg = Store.teacherClassAverage(t.id);
+      const subjs = t.subjectIds.map((id) => Store.subject(id));
+      const cohort = cohortAvg(t.subjectIds[0]);
+      const diff = avg - cohort;
+      const diffColor = diff > 0 ? '#047857' : diff < 0 ? '#b91c1c' : 'var(--text-3)';
+      const diffSign = diff > 0 ? '+' : '';
+      return `
+        <tr style="cursor:pointer;" onclick="location.href='teacher-detail.html?id=${t.id}'">
+          <td>
+            <div class="flex items-center gap-3">
+              ${UI.avatar(t, 32)}
+              <div>
+                <div class="font-medium text-sm">${t.name}</div>
+                <div class="text-xs text-text-3">${t.email}</div>
+              </div>
+            </div>
+          </td>
+          <td><div class="flex" style="gap:4px; flex-wrap:wrap;">${subjs.map((s) => UI.chipForSubject(s)).join('')}</div></td>
+          <td><span class="text-sm text-text-2">${t.classIds.map((id) => Store.class(id)?.name).join(', ')}</span></td>
+          <td><span class="font-semibold">${avg}%</span></td>
+          <td><span class="text-sm font-medium" style="color:${diffColor};">${diffSign}${diff}% vs ${cohort}% cohort</span></td>
+          <td><span class="text-sm">${t.yearsExperience} yrs</span></td>
+          <td><span class="text-sm text-text-2">${UI.formatDate(t.joinedAt)}</span></td>
+        </tr>
+      `;
+    }).join('') : `<tr><td colspan="7">${UI.emptyState({ icon: 'users', title: 'No teachers match', body: 'Try adjusting filters.' })}</td></tr>`;
+  }
+
+  ['search', 'subjFilter', 'sortBy'].forEach((id) => document.getElementById(id).addEventListener('input', render));
+  render();
+</script>
+</body>
+</html>

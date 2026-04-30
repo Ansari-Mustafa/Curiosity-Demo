@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Classes · Curiosity</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<main id="app">
+  <div class="page">
+    <h1 class="page-title">Classes</h1>
+    <p class="page-subtitle">Compare class-level performance, identify outlier classes, and drill into individual cohorts.</p>
+
+    <div class="card p-6 mb-6">
+      <div class="text-lg font-semibold mb-1">Class performance — all subjects</div>
+      <div class="text-sm text-text-2 mb-4">Average quiz score per class, per subject</div>
+      <div id="heatmap"></div>
+    </div>
+
+    <div class="grid grid-2 gap-5" id="grid"></div>
+  </div>
+</main>
+
+<script src="../assets/js/seed.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/components.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script src="../assets/js/nav.js"></script>
+<script>
+  Nav.render({ role: 'admin', active: 'classes', breadcrumb: [{ label: 'Dashboard', href: 'dashboard.html' }, { label: 'Classes' }] });
+
+  const classes = Store.classes();
+  const subjects = Store.subjects();
+
+  // Heatmap data
+  const data = classes.map((cls) => {
+    const studentIds = Store.studentsInClass(cls.id).map((s) => s.id);
+    return subjects.map((subj) => {
+      const atts = Store.attempts().filter((a) => {
+        const q = Store.quiz(a.quizId);
+        return q && q.subjectId === subj.id && studentIds.includes(a.studentId);
+      });
+      return atts.length ? Math.round(atts.reduce((s, a) => s + a.percent, 0) / atts.length) : null;
+    });
+  });
+
+  document.getElementById('heatmap').innerHTML = Charts.heatmapHtml({
+    rowLabels: classes.map((c) => c.name),
+    colLabels: subjects.map((s) => s.name.replace('IGCSE ', '')),
+    data,
+  });
+
+  // Per-class card
+  document.getElementById('grid').innerHTML = classes.map((cls) => {
+    const students = Store.studentsInClass(cls.id);
+    const atts = Store.attemptsForClass(cls.id);
+    const avg = atts.length ? Math.round(atts.reduce((s, a) => s + a.percent, 0) / atts.length) : 0;
+    const top = students.map((s) => {
+      const sa = Store.attemptsForStudent(s.id);
+      return { s, avg: sa.length ? Math.round(sa.reduce((sum, a) => sum + a.percent, 0) / sa.length) : 0 };
+    }).sort((a, b) => b.avg - a.avg);
+    const topStudent = top[0];
+    return `
+      <div class="card p-6">
+        <div class="flex items-start justify-between mb-4">
+          <div>
+            <div class="text-lg font-semibold">${cls.name}</div>
+            <div class="text-sm text-text-2 mt-1">${students.length} students · Grade ${cls.grade}</div>
+          </div>
+          <div class="text-right">
+            <div class="text-2xl font-semibold">${avg}%</div>
+            <div class="text-xs text-text-2">class avg</div>
+          </div>
+        </div>
+        <div class="grid grid-3 gap-3 mb-4">
+          <div>
+            <div class="text-xs text-text-2 mb-1">Top student</div>
+            <div class="text-sm font-medium">${topStudent ? topStudent.s.name.split(' ')[0] : '—'}</div>
+          </div>
+          <div>
+            <div class="text-xs text-text-2 mb-1">Quizzes done</div>
+            <div class="text-sm font-medium">${atts.length}</div>
+          </div>
+          <div>
+            <div class="text-xs text-text-2 mb-1">Trend</div>
+            <div class="text-sm font-medium" style="color:#047857;">↑ stable</div>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm w-full" style="justify-content:center;">View class detail</button>
+      </div>
+    `;
+  }).join('');
+</script>
+</body>
+</html>
