@@ -218,15 +218,104 @@
               <span class="chip chip-neutral">${q.type === 'mcq' ? 'Multiple choice' : q.type === 'numeric' ? 'Numeric' : 'Short answer'}</span>
               <span class="chip chip-neutral">D${q.difficulty}</span>
             </div>
-            <button class="btn btn-ghost btn-sm" title="Swap with another question">↻</button>
+            <div class="flex gap-1">
+              <button class="btn btn-ghost btn-sm" data-variants="${i}" title="Generate alternate items"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/></svg><span>Variants</span></button>
+              <button class="btn btn-ghost btn-sm" title="Swap with another question">↻</button>
+            </div>
           </div>
           <div class="text-sm mb-2">${q.text}</div>
           ${q.choices ? `<div class="text-xs text-text-2 mt-2">Options: ${q.choices.join(' · ')}</div>` : ''}
+          <div class="hidden mt-3" id="variants-${i}"></div>
         </div>
       `;
     }).join('');
+
+    document.querySelectorAll('[data-variants]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-variants'), 10);
+        showVariants(idx);
+      });
+    });
+
     document.getElementById('assignBtn').disabled = false;
     document.getElementById('previewPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function showVariants(idx) {
+    const target = document.getElementById('variants-' + idx);
+    if (!target.classList.contains('hidden')) {
+      target.classList.add('hidden');
+      target.innerHTML = '';
+      return;
+    }
+    target.classList.remove('hidden');
+    const q = previewQuestions[idx];
+    const subj = Store.subject(q.subjectId);
+    const topic = subj.topics.find((t) => t.id === q.topicId);
+    target.innerHTML = `
+      <div class="text-xs text-text-2 mb-2 flex items-center gap-2" style="border-top:1px solid var(--divider); padding-top:10px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" class="spin"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
+        Generating 4 alternate items at varied difficulty…
+      </div>
+    `;
+    setTimeout(() => {
+      const variants = generateVariants(q, topic);
+      target.innerHTML = `
+        <div class="text-xs text-text-2 mb-2" style="border-top:1px solid var(--divider); padding-top:10px;">4 alternate items generated · same micro-concept, different context &amp; difficulty</div>
+        ${variants.map((v) => `
+          <div class="card p-3 mb-2" style="background:#fff; border-left:3px solid ${v.diff <= 2 ? '#10b981' : v.diff <= 3 ? '#f59e0b' : '#f43f5e'};">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="chip chip-neutral">D${v.diff}</span>
+                <span class="text-xs text-text-2">${v.context}</span>
+              </div>
+              <button class="btn btn-ghost btn-sm" data-use-variant="${idx}" title="Use this variant instead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>Use</span></button>
+            </div>
+            <div class="text-sm">${v.text}</div>
+          </div>
+        `).join('')}
+      `;
+      target.querySelectorAll('[data-use-variant]').forEach((b) => {
+        b.addEventListener('click', () => UI.toast('Variant swapped into preview', 'success'));
+      });
+    }, 700 + Math.random() * 500);
+  }
+
+  function generateVariants(q, topic) {
+    // Mock generator — produces 4 reasonable variants around the same concept
+    const base = q.text;
+    const ctxBank = ['real-world context', 'rearranged values', 'lower difficulty', 'higher difficulty'];
+    const variantTexts = [];
+    if (q.type === 'numeric') {
+      variantTexts.push({ text: base.replace(/\d+(\.\d+)?/, (m) => Math.max(1, Math.round(parseFloat(m) * 1.5)).toString()).replace(/Calculate/i, 'Find'), diff: Math.max(1, q.difficulty - 1), context: 'Same concept, easier numbers' });
+      variantTexts.push({ text: base.replace(/\d+(\.\d+)?/, (m) => Math.round(parseFloat(m) * 0.6).toString()), diff: q.difficulty, context: 'Different values' });
+      variantTexts.push({ text: rephraseAsRealWorld(base, topic), diff: q.difficulty, context: 'Real-world phrasing' });
+      variantTexts.push({ text: addExtraStep(base, topic), diff: Math.min(5, q.difficulty + 1), context: 'Adds an extra step' });
+    } else if (q.type === 'mcq') {
+      variantTexts.push({ text: base, diff: q.difficulty, context: 'Same stem, shuffled options' });
+      variantTexts.push({ text: base.replace(/^Which/, 'Identify which'), diff: q.difficulty, context: 'Rephrased' });
+      variantTexts.push({ text: 'In a real-world scenario, ' + base.toLowerCase(), diff: Math.max(1, q.difficulty - 1), context: 'Real-world context' });
+      variantTexts.push({ text: base + ' Justify your answer in one sentence.', diff: Math.min(5, q.difficulty + 1), context: 'Asks for justification' });
+    } else {
+      variantTexts.push({ text: base, diff: q.difficulty, context: 'Same prompt' });
+      variantTexts.push({ text: base.replace(/Define|State|Describe/i, 'Explain'), diff: Math.min(5, q.difficulty + 1), context: 'Asks for explanation' });
+      variantTexts.push({ text: 'Compare ' + (topic ? topic.name.toLowerCase() : 'this concept') + ' with a related idea, giving one example.', diff: Math.min(5, q.difficulty + 1), context: 'Compare-and-contrast' });
+      variantTexts.push({ text: base.replace(/\.$/, '') + ' using a real-world example.', diff: q.difficulty, context: 'Real-world example' });
+    }
+    return variantTexts;
+  }
+
+  function rephraseAsRealWorld(text, topic) {
+    if (!topic) return text;
+    const tName = topic.name.toLowerCase();
+    if (tName.includes('electric')) return 'A household appliance: ' + text.toLowerCase();
+    if (tName.includes('force')) return 'In a sports context: ' + text.toLowerCase();
+    if (tName.includes('energy')) return 'For a moving vehicle: ' + text.toLowerCase();
+    return 'Real-world scenario: ' + text.toLowerCase();
+  }
+
+  function addExtraStep(text, topic) {
+    return text.replace(/\.$/, '') + '. Then convert your answer to an appropriate alternative unit.';
   }
 
   document.getElementById('assignBtn').addEventListener('click', () => {

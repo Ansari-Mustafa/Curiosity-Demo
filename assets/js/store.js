@@ -24,13 +24,21 @@
 
   function hydrate() {
     const existing = load();
-    if (existing) return existing;
     if (!window.SEED_DATA) {
       throw new Error('seed.js must load before store.js');
     }
-    const fresh = JSON.parse(JSON.stringify(window.SEED_DATA));
-    persist(fresh);
-    return fresh;
+    const seed = JSON.parse(JSON.stringify(window.SEED_DATA));
+    if (existing) {
+      // Merge any new top-level keys added since last persist (forward-compat for new features)
+      let dirty = false;
+      Object.keys(seed).forEach((k) => {
+        if (!(k in existing)) { existing[k] = seed[k]; dirty = true; }
+      });
+      if (dirty) persist(existing);
+      return existing;
+    }
+    persist(seed);
+    return seed;
   }
 
   let state = hydrate();
@@ -99,6 +107,13 @@
     },
     alerts() { return state.alerts; },
     alertsForRole(role) { return state.alerts.filter((a) => a.forRole === role); },
+    reteachTriggers() { return state.reteachTriggers || []; },
+    reteachTriggersForTeacher(teacherId) { return (state.reteachTriggers || []).filter((r) => r.teacherId === teacherId); },
+    updateReteachStatus(id, status) {
+      const r = (state.reteachTriggers || []).find((x) => x.id === id);
+      if (r) r.status = status;
+      this.save();
+    },
 
     // ---- mutations ----
     addPaper(paper) {

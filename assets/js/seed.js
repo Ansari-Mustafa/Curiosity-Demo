@@ -281,11 +281,51 @@
 
   // Alerts (system-generated)
   const ALERTS = [
-    { id: 'al_1', severity: 'high', message: '12 students in Grade 10A failing "Static Electricity" — recommend a re-teach session.', target: { classId: 'cls_10a', topicId: 't_phy_4', teacherId: 'tch_1' }, createdAt: '2026-04-30T08:00:00Z', forRole: 'teacher' },
     { id: 'al_2', severity: 'medium', message: 'Class 10B average dropped 8% in Mathematics this week.', target: { classId: 'cls_10b', subjectId: 'sub_math', teacherId: 'tch_4' }, createdAt: '2026-04-29T16:00:00Z', forRole: 'teacher' },
     { id: 'al_3', severity: 'low', message: 'Possible focus pattern detected: Rida Sajid showed inconsistent answer timing across 3 quizzes.', target: { studentId: 'stu_30' }, createdAt: '2026-04-28T11:30:00Z', forRole: 'teacher' },
     { id: 'al_4', severity: 'medium', message: 'Syllabus coverage for Chemistry is 12% behind schedule for term-end exam.', target: { subjectId: 'sub_chem' }, createdAt: '2026-04-27T09:00:00Z', forRole: 'admin' },
     { id: 'al_5', severity: 'high', message: 'Ms. Hina Qureshi\'s class average is 14% below cohort average — consider mentoring or workload review.', target: { teacherId: 'tch_4' }, createdAt: '2026-04-26T10:00:00Z', forRole: 'admin' },
+  ];
+
+  // Re-teach triggers — fired when >60% of a cohort fails a micro-quiz on a topic
+  const RETEACH_TRIGGERS = [
+    {
+      id: 'rt_1',
+      teacherId: 'tch_1',
+      subjectId: 'sub_phy',
+      topicId: 't_phy_4',
+      classId: 'cls_10a',
+      microConcepts: ['Static charge build-up', 'Charging by induction', 'Earthing'],
+      cohortSize: 28,
+      failedCount: 18,
+      threshold: 60,
+      triggeredAt: '2026-05-01T07:30:00Z',
+      status: 'pending',
+      suggestedAgenda: [
+        { type: 'mini-lesson', title: '15-min recap on charge transfer & induction', durationMin: 15 },
+        { type: 'slides', title: 'Auto-generated slide deck (8 slides)', durationMin: 5 },
+        { type: 'practice', title: '6 targeted practice items at Difficulty 2-3', durationMin: 12 },
+        { type: 'check', title: 'Exit ticket: 3 questions to confirm mastery', durationMin: 5 },
+      ],
+    },
+    {
+      id: 'rt_2',
+      teacherId: 'tch_3',
+      subjectId: 'sub_math',
+      topicId: 't_math_2',
+      classId: 'cls_10b',
+      microConcepts: ['Sine rule application', 'Identifying obtuse angles in triangles'],
+      cohortSize: 26,
+      failedCount: 17,
+      threshold: 60,
+      triggeredAt: '2026-04-30T15:10:00Z',
+      status: 'pending',
+      suggestedAgenda: [
+        { type: 'mini-lesson', title: '10-min refresh on sine rule with worked examples', durationMin: 10 },
+        { type: 'slides', title: 'Auto-generated slide deck (6 slides)', durationMin: 5 },
+        { type: 'practice', title: '5 progressive practice items', durationMin: 12 },
+      ],
+    },
   ];
 
   window.SEED_DATA = {
@@ -302,6 +342,7 @@
     homeworks: HOMEWORKS,
     homeworkSubmissions: [],
     alerts: ALERTS,
+    reteachTriggers: RETEACH_TRIGGERS,
     // Convenience: identify "current logged-in" mock user per role
     currentUser: {
       student: 'stu_1',     // Ahmed Khan, Grade 10A

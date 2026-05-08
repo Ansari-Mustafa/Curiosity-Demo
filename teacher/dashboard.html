@@ -13,6 +13,8 @@
   <div class="page">
     <div id="hero"></div>
 
+    <div id="reteach" class="mb-6"></div>
+
     <div id="alerts" class="mb-6"></div>
 
     <div class="grid grid-4 gap-4 mb-6" id="stats"></div>
@@ -114,6 +116,77 @@
     <h1 class="page-title">${greeting}, ${me.name.split(' ')[1] || me.name}</h1>
     <p class="page-subtitle">You have ${myClasses.length} classes and ${allMyStudents.length} students under your care.</p>
   `;
+
+  // Re-teach triggers — render first since they're the most actionable
+  const triggers = Store.reteachTriggersForTeacher(me.id).filter((t) => t.status !== 'rejected' && t.status !== 'accepted');
+  if (triggers.length) {
+    document.getElementById('reteach').innerHTML = triggers.map((rt) => {
+      const subj = Store.subject(rt.subjectId);
+      const cls = Store.class(rt.classId);
+      const topic = subj.topics.find((t) => t.id === rt.topicId);
+      const failPct = Math.round((rt.failedCount / rt.cohortSize) * 100);
+      const totalMin = rt.suggestedAgenda.reduce((s, a) => s + a.durationMin, 0);
+      return `
+        <div class="card p-5" style="border-color: var(--accent-soft); background: linear-gradient(135deg, var(--accent-tint) 0%, #fff 70%);">
+          <div class="flex items-start justify-between mb-4">
+            <div class="flex items-start gap-3">
+              <div style="width:36px; height:36px; border-radius:8px; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/></svg>
+              </div>
+              <div>
+                <div class="flex items-center gap-2 mb-1">
+                  <div class="text-sm font-semibold text-accent" style="text-transform:uppercase; letter-spacing:0.04em;">Re-teach trigger</div>
+                  <span class="chip chip-warning">${failPct}% failed</span>
+                </div>
+                <div class="text-base font-semibold mb-1">${cls.name} · ${topic.name} (${subj.name.replace('IGCSE ', '')})</div>
+                <div class="text-sm text-text-2">${rt.failedCount} of ${rt.cohortSize} students fell below the ${rt.threshold}% threshold on the last micro-quiz. The next lesson is recommended as a Review Session.</div>
+              </div>
+            </div>
+            <span class="text-xs text-text-3">${UI.formatTimeAgo(rt.triggeredAt)}</span>
+          </div>
+
+          <div class="text-xs text-text-2 mb-2">Failing micro-concepts</div>
+          <div class="flex mb-4" style="flex-wrap:wrap; gap:6px;">
+            ${rt.microConcepts.map((c) => `<span class="chip chip-danger">${c}</span>`).join('')}
+          </div>
+
+          <div class="text-xs text-text-2 mb-2">Auto-generated agenda · ~${totalMin} min</div>
+          <div class="card p-3 mb-4" style="background:#fff;">
+            ${rt.suggestedAgenda.map((item, i) => `
+              <div class="flex items-center gap-3" style="padding:8px 0; ${i < rt.suggestedAgenda.length - 1 ? 'border-bottom:1px solid var(--divider);' : ''}">
+                <div style="width:24px; height:24px; border-radius:6px; background:var(--accent-tint); color:var(--accent); display:flex; align-items:center; justify-content:center; flex-shrink:0; font-size:11px; font-weight:600;">${i + 1}</div>
+                <div style="flex:1;">
+                  <div class="text-sm font-medium">${item.title}</div>
+                  <div class="text-xs text-text-2">${item.type === 'mini-lesson' ? 'Mini-lesson' : item.type === 'slides' ? 'Slide deck' : item.type === 'practice' ? 'Practice items' : 'Exit ticket'} · ${item.durationMin} min</div>
+                </div>
+                <button class="btn btn-ghost btn-sm" title="Preview resource"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="flex gap-2 justify-end">
+            <button class="btn btn-ghost btn-sm" data-rt-action="rejected" data-rt-id="${rt.id}">Dismiss</button>
+            <button class="btn btn-secondary btn-sm" data-rt-action="modify" data-rt-id="${rt.id}">Modify agenda</button>
+            <button class="btn btn-primary btn-sm" data-rt-action="accepted" data-rt-id="${rt.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>Accept &amp; schedule</span></button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    document.querySelectorAll('[data-rt-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.getAttribute('data-rt-action');
+        const id = btn.getAttribute('data-rt-id');
+        if (action === 'modify') {
+          UI.toast('Opening agenda editor (mock)', 'default');
+          return;
+        }
+        Store.updateReteachStatus(id, action);
+        UI.toast(action === 'accepted' ? 'Review Session scheduled for next class' : 'Trigger dismissed', action === 'accepted' ? 'success' : 'default');
+        setTimeout(() => location.reload(), 700);
+      });
+    });
+  }
 
   // Alerts
   const alerts = Store.alertsForRole('teacher').filter((a) => !a.target.teacherId || a.target.teacherId === me.id);

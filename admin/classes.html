@@ -14,10 +14,17 @@
     <h1 class="page-title">Classes</h1>
     <p class="page-subtitle">Compare class-level performance, identify outlier classes, and drill into individual cohorts.</p>
 
-    <div class="card p-6 mb-6">
-      <div class="text-lg font-semibold mb-1">Class performance — all subjects</div>
-      <div class="text-sm text-text-2 mb-4">Average quiz score per class, per subject</div>
-      <div id="heatmap"></div>
+    <div class="grid gap-6 mb-6" style="grid-template-columns: 2fr 1fr;">
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-1">Class performance — all subjects</div>
+        <div class="text-sm text-text-2 mb-4">Average quiz score per class, broken out by subject</div>
+        <div style="height:320px;"><canvas id="classSubjectChart"></canvas></div>
+      </div>
+      <div class="card p-6">
+        <div class="text-lg font-semibold mb-1">Where each class sits</div>
+        <div class="text-sm text-text-2 mb-4">Share of total quiz attempts per class</div>
+        <div style="height:320px;"><canvas id="classMixChart"></canvas></div>
+      </div>
     </div>
 
     <div class="grid grid-2 gap-5" id="grid"></div>
@@ -35,22 +42,32 @@
   const classes = Store.classes();
   const subjects = Store.subjects();
 
-  // Heatmap data
-  const data = classes.map((cls) => {
+  // Class × subject grouped bar
+  const classSubjData = classes.map((cls) => {
     const studentIds = Store.studentsInClass(cls.id).map((s) => s.id);
     return subjects.map((subj) => {
       const atts = Store.attempts().filter((a) => {
         const q = Store.quiz(a.quizId);
         return q && q.subjectId === subj.id && studentIds.includes(a.studentId);
       });
-      return atts.length ? Math.round(atts.reduce((s, a) => s + a.percent, 0) / atts.length) : null;
+      return atts.length ? Math.round(atts.reduce((s, a) => s + a.percent, 0) / atts.length) : 0;
     });
   });
+  Charts.bar(document.getElementById('classSubjectChart'), {
+    labels: subjects.map((s) => s.name.replace('IGCSE ', '')),
+    datasets: classes.map((cls, i) => ({
+      label: cls.name,
+      data: classSubjData[i],
+      backgroundColor: [Charts.PALETTE.indigo, Charts.PALETTE.emerald, Charts.PALETTE.amber, Charts.PALETTE.rose, Charts.PALETTE.sky][i % 5],
+    })),
+    options: { scales: { y: { suggestedMax: 100, title: { display: true, text: 'Avg score %' } } } },
+  });
 
-  document.getElementById('heatmap').innerHTML = Charts.heatmapHtml({
-    rowLabels: classes.map((c) => c.name),
-    colLabels: subjects.map((s) => s.name.replace('IGCSE ', '')),
-    data,
+  // Share of attempts by class — donut
+  Charts.doughnut(document.getElementById('classMixChart'), {
+    labels: classes.map((c) => c.name),
+    data: classes.map((c) => Store.attemptsForClass(c.id).length),
+    colors: [Charts.PALETTE.indigo, Charts.PALETTE.emerald, Charts.PALETTE.amber, Charts.PALETTE.rose, Charts.PALETTE.sky],
   });
 
   // Per-class card

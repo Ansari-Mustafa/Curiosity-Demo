@@ -56,8 +56,8 @@
 
     <div class="grid gap-4 mb-4" style="grid-template-columns: 2fr 1fr;">
       <div class="card p-6">
-        <div class="text-sm font-semibold text-text-2 mb-4">TOPIC MASTERY HEATMAP — ALL CLASSES</div>
-        <div id="ch6"></div>
+        <div class="text-sm font-semibold text-text-2 mb-4">SUBJECT MASTERY ACROSS CLASSES</div>
+        <div style="height:280px;"><canvas id="ch6"></canvas></div>
       </div>
       <div class="card p-6">
         <div class="text-sm font-semibold text-text-2 mb-4">TOP / BOTTOM CLASSES BY SCORE</div>
@@ -152,18 +152,24 @@
     },
   });
 
-  // 6. Heatmap
-  const heatData = classes.map((cls) => {
-    return subjects.map((subj) => {
+  // 6. Subject mastery across classes — line chart, one line per subject
+  const heatData = subjects.map((subj) => {
+    return classes.map((cls) => {
       const studentIds = Store.studentsInClass(cls.id).map((s) => s.id);
       const atts = allAtts.filter((a) => { const q = Store.quiz(a.quizId); return q && q.subjectId === subj.id && studentIds.includes(a.studentId); });
-      return atts.length ? Math.round(atts.reduce((s, a) => s + a.percent, 0) / atts.length) : null;
+      return atts.length ? Math.round(atts.reduce((s, a) => s + a.percent, 0) / atts.length) : 0;
     });
   });
-  document.getElementById('ch6').innerHTML = Charts.heatmapHtml({
-    rowLabels: classes.map((c) => c.name),
-    colLabels: subjects.map((s) => s.name.replace('IGCSE ', '')),
-    data: heatData,
+  Charts.line(document.getElementById('ch6'), {
+    labels: classes.map((c) => c.name),
+    datasets: subjects.map((subj, i) => ({
+      label: subj.name.replace('IGCSE ', ''),
+      data: heatData[i],
+      borderColor: Charts.PALETTE[subj.color],
+      backgroundColor: Charts.PALETTE[subj.color + 'Soft'] || 'transparent',
+      fill: false,
+    })),
+    options: { scales: { y: { suggestedMax: 100, suggestedMin: 0, title: { display: true, text: 'Avg score %' } } } },
   });
 
   // 7. Top/bottom classes

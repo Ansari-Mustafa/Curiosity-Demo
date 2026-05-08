@@ -82,16 +82,11 @@
     <div class="card p-6 mb-6">
       <div class="flex items-center justify-between mb-4">
         <div>
-          <div class="text-lg font-semibold">Topic mastery heatmap</div>
-          <div class="text-sm text-text-2 mt-1">Average score per topic, per class. Tap to drill in.</div>
-        </div>
-        <div class="flex items-center gap-2 text-xs text-text-2">
-          <span>Low</span>
-          <div style="width:80px; height:8px; border-radius:4px; background: linear-gradient(to right, #eef2ff, #4f46e5);"></div>
-          <span>High</span>
+          <div class="text-lg font-semibold">Topic mastery by class</div>
+          <div class="text-sm text-text-2 mt-1">Each line shows how well one class understands every topic in this subject.</div>
         </div>
       </div>
-      <div id="heatmap"></div>
+      <div style="height:320px;"><canvas id="masteryRadar"></canvas></div>
     </div>
 
     <div class="grid gap-6" style="grid-template-columns: 2fr 1fr;">
@@ -110,10 +105,16 @@
     </div>
   `;
 
-  document.getElementById('heatmap').innerHTML = Charts.heatmapHtml({
-    rowLabels: myClasses.map((c) => c.name),
-    colLabels: subj.topics.map((t) => t.name.length > 18 ? t.name.slice(0, 16) + '…' : t.name),
-    data: myClasses.map((c) => topicMasteryByClass[c.id]),
+  const radarPalette = [Charts.PALETTE.indigo, Charts.PALETTE.emerald, Charts.PALETTE.amber, Charts.PALETTE.rose, Charts.PALETTE.sky, Charts.PALETTE.violet];
+  const radarSoft = [Charts.PALETTE.indigoSoft, Charts.PALETTE.emeraldSoft, Charts.PALETTE.amberSoft, Charts.PALETTE.roseSoft, Charts.PALETTE.skySoft, Charts.PALETTE.violetSoft];
+  Charts.radar(document.getElementById('masteryRadar'), {
+    labels: subj.topics.map((t) => t.name),
+    datasets: myClasses.map((c, i) => ({
+      label: c.name,
+      data: (topicMasteryByClass[c.id] || []).map((v) => v == null ? 0 : v),
+      borderColor: radarPalette[i % radarPalette.length],
+      backgroundColor: radarSoft[i % radarSoft.length],
+    })),
   });
 
   document.getElementById('papersList').innerHTML = papers.slice(0, 6).map((p) => `

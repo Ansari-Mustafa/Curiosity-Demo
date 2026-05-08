@@ -181,19 +181,53 @@
     card.classList.remove('hidden');
 
     const student = Store.studentsInClass(cls.id)[0]; // mock detected
+    // Mock partial-credit rubric outcomes — three states: full, partial, zero
+    const RUBRIC_OUTCOMES = [
+      { label: 'Full credit', credit: 1.0, rule: 'Method correct, working shown, final answer matches model.', cls: 'chip-success', tone: 'emerald' },
+      { label: 'Partial credit', credit: 0.7, rule: 'Method correct but arithmetic error in final step.', cls: 'chip-warning', tone: 'amber' },
+      { label: 'Partial credit', credit: 0.5, rule: 'Correct equation identified but missing units or substitution error.', cls: 'chip-warning', tone: 'amber' },
+      { label: 'No credit', credit: 0.0, rule: 'Wrong method applied; prerequisite gap detected.', cls: 'chip-danger', tone: 'rose' },
+    ];
+    const FEEDBACK_BANK = {
+      partialArith: 'Method is right — you set up the formula correctly. The slip was in the final arithmetic. Re-do with a calculator and check unit conversion.',
+      partialUnits: 'Equation choice is correct, but the substitution lost a unit conversion. Practice 5 numeric items focusing on unit prefixes.',
+      noMethod: 'Different formula needed here. Review the worked example on Slide 4 of the auto-generated mini-lesson, then retry.',
+    };
     const ocrAnswers = quiz.questionIds.map((qid, idx) => {
       const q = Store.question(qid);
-      const correct = idx % 3 !== 1; // mock: ~2/3 correct
+      const outcomeIdx = idx % 4;
+      const outcome = RUBRIC_OUTCOMES[outcomeIdx];
+      const correct = outcome.credit === 1.0;
+      // For partial / wrong, show a believable student answer
+      let givenAnswer;
+      if (correct) givenAnswer = q.answer;
+      else if (outcome.credit > 0 && q.type === 'numeric') givenAnswer = String(parseFloat(q.answer || '0') * 0.9 || 'see working');
+      else if (q.choices) givenAnswer = q.choices[(q.choices.indexOf(q.answer) + 1) % q.choices.length];
+      else givenAnswer = 'See OCR excerpt';
+      const feedback = correct ? null : outcome.credit === 0.7 ? FEEDBACK_BANK.partialArith : outcome.credit === 0.5 ? FEEDBACK_BANK.partialUnits : FEEDBACK_BANK.noMethod;
+      // Multi-step scaffold
+      const steps = q.type === 'numeric' ? [
+        { label: 'Identified given quantities', ok: true },
+        { label: 'Selected the right formula', ok: outcome.credit > 0 },
+        { label: 'Substituted values correctly', ok: outcome.credit >= 0.5 },
+        { label: 'Arrived at correct final answer', ok: correct },
+      ] : null;
       return {
         questionId: qid,
         question: q,
-        givenAnswer: correct ? q.answer : (q.choices ? q.choices[(q.choices.indexOf(q.answer) + 1) % q.choices.length] : 'incorrect'),
+        givenAnswer,
         correct,
+        outcome,
+        creditEarned: outcome.credit,
         confidence: 88 + Math.floor(Math.random() * 12),
+        ocrExcerpt: correct ? q.answer : (q.type === 'numeric' ? givenAnswer + ' (writing slightly faded; ink smudge over decimal)' : givenAnswer),
+        feedback,
+        steps,
       };
     });
-    const score = ocrAnswers.filter((a) => a.correct).length;
+    const score = ocrAnswers.reduce((s, a) => s + a.creditEarned, 0);
     const total = ocrAnswers.length;
+    const scorePct = Math.round((score / total) * 100);
 
     document.getElementById('grading').innerHTML = `
       <div class="flex items-center justify-between mb-5 p-4 card" style="background: #fafafa;">
@@ -201,35 +235,74 @@
           ${UI.avatar(student, 44)}
           <div>
             <div class="font-semibold">${student.name}</div>
-            <div class="text-xs text-text-2">${cls.name} · Detected with 98% confidence</div>
+            <div class="text-xs text-text-2">${cls.name} · Detected with 98% confidence · 2 pages, ${ocrAnswers.length} answer regions</div>
           </div>
         </div>
         <div class="text-right">
-          <div class="text-2xl font-semibold">${score}/${total}</div>
-          <div class="text-xs text-text-2">${Math.round(score/total*100)}% — ${score >= total * 0.7 ? 'Pass' : 'Needs review'}</div>
+          <div class="text-2xl font-semibold">${score.toFixed(1)}/${total}</div>
+          <div class="text-xs text-text-2">${scorePct}% — ${scorePct >= 70 ? 'Pass' : scorePct >= 50 ? 'Needs review' : 'Re-teach candidate'}</div>
+        </div>
+      </div>
+
+      <div class="card p-4 mb-5" style="background:var(--accent-tint); border-color:var(--accent-soft);">
+        <div class="flex items-start gap-3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" style="margin-top:2px; flex-shrink:0;"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/></svg>
+          <div style="flex:1;">
+            <div class="text-sm font-semibold text-accent mb-1">Rubric applied</div>
+            <div class="text-sm text-text-2">Partial-credit rubric was generated when this paper was uploaded. Each step is checked independently — see the breakdown below for explainability.</div>
+          </div>
         </div>
       </div>
 
       <div class="text-sm font-semibold mb-3">Per-question results</div>
       ${ocrAnswers.map((a, i) => `
         <div class="card p-4 mb-3">
-          <div class="flex items-start justify-between mb-2">
-            <div class="text-xs text-text-2">Q${i + 1} · OCR confidence ${a.confidence}%</div>
-            ${a.correct
-              ? '<span class="chip chip-success">✓ Correct</span>'
-              : '<span class="chip chip-danger">✗ Incorrect</span>'}
+          <div class="flex items-start justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-text-2">Q${i + 1}</span>
+              <span class="chip ${a.outcome.cls}">${a.outcome.label} · ${a.creditEarned.toFixed(1)} pt</span>
+              <span class="chip chip-neutral">OCR ${a.confidence}%</span>
+            </div>
+            <button class="btn btn-ghost btn-sm" title="Override grade">Override</button>
           </div>
-          <div class="text-sm mb-2">${a.question.text}</div>
-          <div class="grid grid-2 gap-3 text-sm">
+          <div class="text-sm mb-3">${a.question.text}</div>
+
+          <div class="grid grid-2 gap-3 text-sm mb-3">
             <div class="card p-3" style="background:#fafafa;">
-              <div class="text-xs text-text-2 mb-1">Student wrote</div>
-              <div style="font-family:'JetBrains Mono', monospace; font-size:13px;">${a.givenAnswer}</div>
+              <div class="text-xs text-text-2 mb-1">OCR excerpt (handwritten)</div>
+              <div style="font-family:'JetBrains Mono', monospace; font-size:13px; line-height:1.5;">${a.ocrExcerpt}</div>
             </div>
             <div class="card p-3" style="background:${a.correct ? 'var(--emerald-tint)' : 'var(--accent-tint)'};">
-              <div class="text-xs text-text-2 mb-1">Correct answer</div>
-              <div style="font-family:'JetBrains Mono', monospace; font-size:13px;">${a.question.answer}</div>
+              <div class="text-xs text-text-2 mb-1">Model answer</div>
+              <div style="font-family:'JetBrains Mono', monospace; font-size:13px; line-height:1.5;">${a.question.answer}${a.question.unit ? ' ' + a.question.unit : ''}</div>
             </div>
           </div>
+
+          ${a.steps ? `
+            <div class="text-xs text-text-2 mb-2">Solution scaffold</div>
+            <div class="card p-3 mb-3" style="background:#fff;">
+              ${a.steps.map((step) => `
+                <div class="flex items-center gap-2 text-sm" style="padding:5px 0;">
+                  ${step.ok
+                    ? '<svg viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" style="flex-shrink:0;"><polyline points="20 6 9 17 4 12"/></svg>'
+                    : '<svg viewBox="0 0 24 24" fill="none" stroke="#b91c1c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" style="flex-shrink:0;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'}
+                  <span style="color:${step.ok ? 'var(--text)' : 'var(--text-2)'};">${step.label}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <details>
+            <summary class="text-xs text-text-2" style="cursor:pointer; padding:6px 0;">Provenance · why this score?</summary>
+            <div class="card p-3 mt-2" style="background:#fafafa;">
+              <div class="text-xs text-text-2 mb-1">Rubric rule applied</div>
+              <div class="text-sm mb-3">${a.outcome.rule}</div>
+              ${a.feedback ? `
+                <div class="text-xs text-text-2 mb-1">Suggested feedback to student</div>
+                <div class="text-sm" style="line-height:1.55;">${a.feedback}</div>
+              ` : ''}
+            </div>
+          </details>
         </div>
       `).join('')}
     `;
@@ -239,8 +312,8 @@
         id: Store.newId('att'),
         quizId: quiz.id,
         studentId: student.id,
-        answers: ocrAnswers.map((a) => ({ questionId: a.questionId, given: a.givenAnswer, correct: a.correct })),
-        score, total, percent: Math.round(score/total*100),
+        answers: ocrAnswers.map((a) => ({ questionId: a.questionId, given: a.givenAnswer, correct: a.correct, credit: a.creditEarned })),
+        score: Math.round(score), total, percent: scorePct,
         completedAt: new Date().toISOString(),
         durationSec: 600,
         source: 'scan',
